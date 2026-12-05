@@ -1,0 +1,1443 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% if share_mode %}{{ shared_client_name }} — Portfolio Report{% else %}StockGrow — Portfolio, NSE & Ahmedabad Bullion{% endif %}</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+    body { font-family: 'Inter', system-ui, sans-serif; background: #f8fafc; color: #0f172a; }
+    html, body { max-width: 100%; overflow-x: hidden; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .card-hover { transition: transform 0.15s ease, box-shadow 0.15s ease; }
+    .card-hover:hover { transform: translateY(-2px); box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.08); }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col overflow-x-hidden">
+
+  <!-- Top Navigation Bar -->
+  <header class="bg-slate-900 text-white sticky top-0 z-30 border-b border-slate-800 shadow-sm">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center shadow shrink-0">
+          <i data-lucide="trending-up" class="w-4 h-4 sm:w-5 sm:h-5 text-white"></i>
+        </div>
+        <div class="min-w-0">
+          <span class="font-bold text-base sm:text-lg tracking-tight">StockGrow</span>
+          <span class="hidden sm:inline-block text-xs text-slate-400 ml-2">NSE • MCX • Ahmedabad Bullion</span>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        {% if share_mode %}
+        <span class="px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 text-xs font-semibold border border-emerald-500/30">
+          Shared Read-Only Report: {{ shared_client_name }}
+        </span>
+        {% endif %}
+
+        <!-- Screen Switcher Icons -->
+        <div class="flex items-center gap-1.5 bg-slate-800/80 p-1 rounded-xl border border-slate-700">
+          <button onclick="switchTab('portfolio')" data-tab="portfolio" title="Portfolio & P&L"
+                  class="nav-icon-btn p-2 rounded-lg transition">
+            <i data-lucide="user" class="w-4 h-4"></i>
+          </button>
+          {% if not share_mode %}
+          <button onclick="switchTab('stocks')" data-tab="stocks" title="Bookmarks & Stock Search"
+                  class="nav-icon-btn p-2 rounded-lg transition">
+            <i data-lucide="star" class="w-4 h-4"></i>
+          </button>
+          {% endif %}
+          <button onclick="switchTab('bullion')" data-tab="bullion" title="MCX & Ahmedabad Gold/Silver"
+                  class="nav-icon-btn p-2 rounded-lg transition">
+            <i data-lucide="coins" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Stock Hover Summary Card -->
+  <div id="stockHoverCard" class="pointer-events-none fixed z-50 hidden w-72 max-w-[calc(100vw-24px)] bg-slate-900 text-white rounded-2xl p-4 shadow-2xl border border-slate-700 text-xs space-y-2">
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-5 z-50 hidden bg-slate-900 text-white px-4 py-3 rounded-xl shadow-xl border border-slate-700 text-sm font-medium flex items-center gap-2">
+    <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+    <span id="toastMsg" class="truncate">Done</span>
+  </div>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full min-w-0 mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-4 sm:space-y-6">
+
+    <!-- ==================== SCREEN 1: PORTFOLIO & P&L ==================== -->
+    <section id="tab-portfolio" class="space-y-4 sm:space-y-6 min-w-0">
+      <!-- Top KPI Cards -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
+        <div class="bg-white rounded-2xl p-3 sm:p-5 border border-slate-200 shadow-sm min-w-0">
+          <div class="flex items-center justify-between text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-slate-500">
+            <span>Invested</span>
+            <i data-lucide="wallet" class="w-4 h-4 text-slate-400 shrink-0"></i>
+          </div>
+          <div id="kpiInvested" class="mt-1.5 sm:mt-2 text-sm sm:text-2xl font-bold text-slate-900 tabular-nums truncate">₹0.00</div>
+          <div id="kpiCount" class="mt-1 text-[11px] sm:text-xs text-slate-500 truncate">0 holdings</div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-3 sm:p-5 border border-slate-200 shadow-sm min-w-0">
+          <div class="flex items-center justify-between text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-slate-500">
+            <span>Current</span>
+            <i data-lucide="bar-chart-3" class="w-4 h-4 text-indigo-500 shrink-0"></i>
+          </div>
+          <div id="kpiCurrent" class="mt-1.5 sm:mt-2 text-sm sm:text-2xl font-bold text-slate-900 tabular-nums truncate">₹0.00</div>
+          <div class="mt-1 text-[11px] sm:text-xs text-slate-500 truncate">Live valuation</div>
+        </div>
+
+        <div id="kpiPnlCard" class="bg-white rounded-2xl p-3 sm:p-5 border border-slate-200 shadow-sm min-w-0">
+          <div class="flex items-center justify-between text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-slate-500">
+            <span>Net P&amp;L</span>
+            <i data-lucide="activity" class="w-4 h-4 text-emerald-500 shrink-0"></i>
+          </div>
+          <div id="kpiPnl" class="mt-1.5 sm:mt-2 text-sm sm:text-2xl font-extrabold tabular-nums truncate">₹0.00</div>
+          <div id="kpiPnlPct" class="mt-1 text-[11px] sm:text-xs font-semibold tabular-nums truncate">0.00%</div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-3 sm:p-5 border border-slate-200 shadow-sm min-w-0">
+          <div class="flex items-center justify-between text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-slate-500">
+            <span>Split</span>
+            <i data-lucide="scale" class="w-4 h-4 text-slate-400 shrink-0"></i>
+          </div>
+          <div class="mt-1.5 sm:mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <span id="kpiWinners" class="text-xs sm:text-xl font-bold text-emerald-600 tabular-nums">0 Profit</span>
+            <span class="text-slate-300 hidden sm:inline">|</span>
+            <span id="kpiLosers" class="text-xs sm:text-xl font-bold text-rose-600 tabular-nums">0 Loss</span>
+          </div>
+          <div class="mt-1 text-[11px] sm:text-xs text-slate-500 truncate">Profit vs Negative</div>
+        </div>
+      </div>
+
+      <!-- Charts Row -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6 min-w-0">
+        <div class="lg:col-span-2 bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm min-w-0 overflow-hidden">
+          <div class="flex items-center justify-between gap-2 mb-4">
+            <div class="min-w-0">
+              <h3 class="font-bold text-slate-900 text-sm sm:text-base truncate">Profit &amp; Negative Breakdown by Asset</h3>
+              <p class="text-[11px] sm:text-xs text-slate-500">Green bars = Profit • Red bars = Negative (Loss)</p>
+            </div>
+            <button id="chartFilterBadge" onclick="setCategoryFilter('ALL')" class="hidden shrink-0 px-2.5 py-1 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-700 transition">
+              Filter: All ×
+            </button>
+          </div>
+          <div class="h-56 sm:h-64 relative w-full">
+            <canvas id="pnlChart"></canvas>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm min-w-0 overflow-hidden">
+          <div class="mb-4">
+            <h3 class="font-bold text-slate-900 text-sm sm:text-base">Asset Allocation</h3>
+            <p class="text-[11px] sm:text-xs text-slate-500">Click Stocks, Gold, or Silver to filter</p>
+          </div>
+          <div class="h-56 sm:h-64 relative w-full flex items-center justify-center">
+            <canvas id="allocChart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Holdings Table -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h3 class="font-bold text-slate-900 text-lg">Portfolio Holdings</h3>
+            <p class="text-xs text-slate-500">Identify profit (green) and negative (red) positions instantly</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="holdingFilter" onchange="onHoldingFilterChange()" class="text-xs font-medium bg-slate-100 border border-slate-200 rounded-lg px-3 py-2 text-slate-700">
+              <option value="ALL">All Holdings</option>
+              <option value="PROFIT">Profitable Only (+)</option>
+              <option value="LOSS">Negative Only (-)</option>
+              <option value="STOCK">Stocks Only</option>
+              <option value="GOLD">Gold Only</option>
+              <option value="SILVER">Silver Only</option>
+              <option value="BULLION">Gold &amp; Silver Only</option>
+            </select>
+            {% if not share_mode %}
+            <button onclick="openModal('holdingModal')" class="flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white px-3.5 py-2 rounded-lg text-xs font-semibold shadow transition">
+              <i data-lucide="plus" class="w-4 h-4"></i> Add Holding
+            </button>
+            {% endif %}
+          </div>
+        </div>
+
+        <!-- Desktop Table -->
+        <div class="hidden md:block overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-500 border-b border-slate-200">
+                <th class="py-3 px-4">Asset</th>
+                <th class="py-3 px-4">Source / Exch</th>
+                <th class="py-3 px-4 text-right">Qty</th>
+                <th class="py-3 px-4 text-right">Buy Price</th>
+                <th class="py-3 px-4 text-right">Live Price</th>
+                <th class="py-3 px-4 text-right">Invested</th>
+                <th class="py-3 px-4 text-right">Current Value</th>
+                <th class="py-3 px-4 text-right">Profit / Loss</th>
+                {% if not share_mode %}<th class="py-3 px-4 text-center">Action</th>{% endif %}
+              </tr>
+            </thead>
+            <tbody id="holdingsBody" class="divide-y divide-slate-100 text-sm"></tbody>
+          </table>
+        </div>
+
+        <!-- Mobile Cards -->
+        <div id="holdingsMobileList" class="md:hidden divide-y divide-slate-100"></div>
+      </div>
+    </section>
+
+    <!-- ==================== SCREEN 2: BOOKMARKS & STOCK SEARCH ==================== -->
+    {% if not share_mode %}
+    <section id="tab-stocks" class="hidden space-y-6">
+      <!-- Search Bar -->
+      <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-4">
+          <div>
+            <h2 class="text-lg font-bold text-slate-900">Search &amp; Fetch Latest Stock Rates</h2>
+            <p class="text-xs text-slate-500">Search NSE/BSE stocks (e.g. RELIANCE, TCS, TITAN, KALYANKJIL, HDFCBANK), fetch live rate, and bookmark to pin first.</p>
+          </div>
+        </div>
+        <div class="flex flex-col sm:flex-row gap-2">
+          <div class="relative flex-1">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-3"></i>
+            <input id="stockSearchInput" type="text" placeholder="Search NSE & BSE stocks (e.g., RELIANCE, TITAN, TCS, SBIN)..."
+                   onkeydown="if(event.key==='Enter') doStockSearch()"
+                   class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none" />
+          </div>
+          <select id="exchangeFilter" onchange="doStockSearch()" class="rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-medium bg-white text-slate-700">
+            <option value="ALL">All (NSE + BSE)</option>
+            <option value="NSE">NSE (.NS)</option>
+            <option value="BSE">BSE (.BO)</option>
+          </select>
+          <button onclick="doStockSearch()" class="bg-slate-900 hover:bg-slate-800 text-white px-5 py-2.5 rounded-xl text-sm font-semibold transition">
+            Search &amp; Fetch
+          </button>
+        </div>
+
+        <!-- Search Results -->
+        <div id="searchResultsWrap" class="hidden mt-5">
+          <h4 class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-3">Search Results</h4>
+          <div id="searchResultsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+        </div>
+      </div>
+
+      <!-- Bookmark Filter KPI Cards -->
+      <div class="grid grid-cols-3 gap-2 sm:gap-4">
+        <button onclick="setBookmarkFilter('ALL')" id="bmKpiALL" class="text-left bg-white rounded-2xl p-2.5 sm:p-4 border-2 border-slate-900 shadow-sm transition hover:shadow min-w-0">
+          <div class="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-slate-500 truncate">All Saved</div>
+          <div id="bmCountALL" class="mt-1 text-lg sm:text-2xl font-extrabold text-slate-900 tabular-nums">0</div>
+          <div class="hidden sm:block text-xs text-slate-400 mt-0.5">Show all pinned stocks</div>
+        </button>
+        <button onclick="setBookmarkFilter('NSE')" id="bmKpiNSE" class="text-left bg-white rounded-2xl p-2.5 sm:p-4 border border-slate-200 shadow-sm transition hover:shadow min-w-0">
+          <div class="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-blue-600 truncate">NSE Stocks</div>
+          <div id="bmCountNSE" class="mt-1 text-lg sm:text-2xl font-extrabold text-slate-900 tabular-nums">0</div>
+          <div class="hidden sm:block text-xs text-slate-400 mt-0.5">Filter NSE bookmarked</div>
+        </button>
+        <button onclick="setBookmarkFilter('BSE')" id="bmKpiBSE" class="text-left bg-white rounded-2xl p-2.5 sm:p-4 border border-slate-200 shadow-sm transition hover:shadow min-w-0">
+          <div class="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-amber-700 truncate">BSE Stocks</div>
+          <div id="bmCountBSE" class="mt-1 text-lg sm:text-2xl font-extrabold text-slate-900 tabular-nums">0</div>
+          <div class="hidden sm:block text-xs text-slate-400 mt-0.5">Filter BSE bookmarked</div>
+        </button>
+      </div>
+
+      <!-- Bookmarked Stocks (Displayed First) -->
+      <div>
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1 mb-3">
+          <div class="flex items-center gap-2">
+            <i data-lucide="star" class="w-5 h-5 text-amber-500 fill-amber-400 shrink-0"></i>
+            <h2 class="text-base sm:text-lg font-bold text-slate-900">Bookmarked Stocks (Pinned First)</h2>
+          </div>
+          <span class="text-xs text-slate-500">Click ★ to unpin or "+ Portfolio" to track P&amp;L</span>
+        </div>
+        <div id="bookmarksGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4"></div>
+      </div>
+    </section>
+    {% endif %}
+
+    <!-- ==================== SCREEN 3: MCX & AHMEDABAD BULLION ==================== -->
+    <section id="tab-bullion" class="hidden space-y-6">
+      <!-- MCX Benchmark Banner -->
+      <div class="bg-gradient-to-r from-slate-900 via-slate-800 to-amber-950 rounded-2xl p-6 text-white shadow-lg">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-5">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-xs font-semibold border border-amber-400/30">MCX INDIA BENCHMARK</span>
+              <span id="bullionLiveBadge" class="text-xs text-slate-300"></span>
+            </div>
+            <h2 class="text-xl font-bold mt-2">Today's Gold &amp; Silver Rates — MCX &amp; Ahmedabad Vendors</h2>
+            <p class="text-xs text-slate-300 mt-0.5">Compare MCX futures parity with Tanishq, Kalyan Jewellers, Manek Chowk &amp; Zaveri Bazaar Ahmedabad</p>
+          </div>
+          {% if not share_mode %}
+          <button onclick="openModal('bullionModal')" class="self-start md:self-auto flex items-center gap-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 px-4 py-2 rounded-xl text-xs font-bold shadow transition">
+            <i data-lucide="edit-3" class="w-4 h-4"></i> Update / Add Local Vendor Rate
+          </button>
+          {% endif %}
+        </div>
+
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          <div class="bg-white/10 backdrop-blur rounded-xl p-3 sm:p-4 border border-white/10">
+            <div class="text-[11px] sm:text-xs text-amber-200 font-medium">MCX Gold 24K (10g)</div>
+            <div id="mcxGold24" class="text-lg sm:text-2xl font-extrabold mt-1 tabular-nums">₹0</div>
+          </div>
+          <div class="bg-white/10 backdrop-blur rounded-xl p-3 sm:p-4 border border-white/10">
+            <div class="text-[11px] sm:text-xs text-amber-200 font-medium">MCX Gold 22K (10g)</div>
+            <div id="mcxGold22" class="text-lg sm:text-2xl font-extrabold mt-1 tabular-nums">₹0</div>
+          </div>
+          <div class="bg-white/10 backdrop-blur rounded-xl p-3 sm:p-4 border border-white/10">
+            <div class="text-[11px] sm:text-xs text-slate-200 font-medium">MCX Silver (1kg)</div>
+            <div id="mcxSilver" class="text-lg sm:text-2xl font-extrabold mt-1 tabular-nums">₹0</div>
+          </div>
+          <div class="bg-white/10 backdrop-blur rounded-xl p-3 sm:p-4 border border-white/10">
+            <div class="text-[11px] sm:text-xs text-emerald-200 font-medium">USD / INR Ref</div>
+            <div id="mcxUsdInr" class="text-lg sm:text-2xl font-extrabold mt-1 tabular-nums">₹84.50</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Vendor Comparison Grid -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-4 sm:p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h3 class="font-bold text-slate-900 text-base sm:text-lg">Ahmedabad Jewellers &amp; Bullion</h3>
+            <p class="text-xs text-slate-500">Tanishq, Kalyan, Malabar, Joyalukkas, Manek Chowk &amp; Zaveri Bazaar</p>
+          </div>
+          <span id="bullionUpdated" class="text-xs text-slate-400"></span>
+        </div>
+        <!-- Desktop Table -->
+        <div class="hidden md:block overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-500 border-b border-slate-200">
+                <th class="py-3 px-4">Vendor / Market</th>
+                <th class="py-3 px-4">Category</th>
+                <th class="py-3 px-4 text-right">24K Gold (10g)</th>
+                <th class="py-3 px-4 text-right">22K Gold (10g)</th>
+                <th class="py-3 px-4 text-right">18K Gold (10g)</th>
+                <th class="py-3 px-4 text-right">Silver (1kg)</th>
+                <th class="py-3 px-4 text-right">vs MCX (24K)</th>
+                <th class="py-3 px-4">Notes</th>
+              </tr>
+            </thead>
+            <tbody id="bullionBody" class="divide-y divide-slate-100 text-sm"></tbody>
+          </table>
+        </div>
+        <!-- Mobile Vendor Cards -->
+        <div id="bullionMobileList" class="md:hidden divide-y divide-slate-100"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ==================== MODALS ==================== -->
+  <!-- Add Holding Modal -->
+  <div id="holdingModal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6 shadow-2xl border border-slate-200">
+      <div class="flex items-center justify-between mb-4">
+        <h3 id="holdingModalTitle" class="text-lg font-bold text-slate-900">Add Portfolio Holding</h3>
+        <button onclick="closeModal('holdingModal')" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form onsubmit="submitHolding(event)" class="space-y-3.5">
+        <input type="hidden" id="hEditId" value="" />
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Asset Type</label>
+          <select id="hAssetType" onchange="onAssetTypeChange()" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+            <option value="STOCK_NSE">Stock (NSE)</option>
+            <option value="STOCK_BSE">Stock (BSE)</option>
+            <option value="GOLD_24K">Gold 24K (per 10g)</option>
+            <option value="GOLD_22K">Gold 22K (per 10g)</option>
+            <option value="SILVER">Silver (per 1kg)</option>
+          </select>
+        </div>
+        <input type="hidden" id="hSymbol" value="" />
+        <input type="hidden" id="hVendor" value="NSE" />
+        <div class="relative">
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Asset Name</label>
+          <input id="hName" required autocomplete="off" oninput="onAssetSearchInput()" placeholder="Type e.g. RELI, TCS, TITAN..." class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          <div id="assetSuggestions" class="hidden absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-xl shadow-xl z-50 max-h-52 overflow-y-auto divide-y divide-slate-100"></div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Quantity (Shares / 10g / kg)</label>
+            <input id="hQty" type="number" step="0.0001" required placeholder="10" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Buy Price (₹)</label>
+            <input id="hPrice" type="number" step="0.01" required placeholder="1250.00" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Buy Date</label>
+            <input id="hDate" type="date" required value="2026-01-15" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Notes</label>
+            <input id="hNotes" placeholder="Optional note" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+        </div>
+        <div class="pt-2 flex justify-end gap-2">
+          <button type="button" onclick="closeModal('holdingModal')" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100">Cancel</button>
+          <button type="submit" class="px-5 py-2 rounded-xl text-sm font-semibold bg-slate-900 text-white hover:bg-slate-800">Save Holding</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Add Client Modal -->
+  <div id="clientModal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-lg font-bold text-slate-900">Create Client Portfolio</h3>
+        <button onclick="closeModal('clientModal')" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form onsubmit="submitClient(event)" class="space-y-3.5">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Client Name</label>
+          <input id="cName" required placeholder="e.g. Amit Shah (Ahmedabad)" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Email (optional)</label>
+          <input id="cEmail" type="email" placeholder="client@example.com" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Phone (optional)</label>
+          <input id="cPhone" placeholder="+91-9898000000" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+        <div class="pt-2 flex justify-end gap-2">
+          <button type="button" onclick="closeModal('clientModal')" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100">Cancel</button>
+          <button type="submit" class="px-5 py-2 rounded-xl text-sm font-semibold bg-emerald-600 text-white hover:bg-emerald-500">Create Client</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Update Bullion Vendor Modal -->
+  <div id="bullionModal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6 shadow-2xl border border-slate-200">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-lg font-bold text-slate-900">Update / Add Vendor Bullion Rate</h3>
+        <button onclick="closeModal('bullionModal')" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form onsubmit="submitBullion(event)" class="space-y-3.5">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Vendor / Jeweller Name</label>
+          <input id="bSource" required placeholder="e.g. Tanishq (C.G. Road)" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Category</label>
+            <select id="bCat" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+              <option value="AHMEDABAD_LOCAL">Ahmedabad Local</option>
+              <option value="BRANDED">Branded Jeweller</option>
+              <option value="MCX">MCX</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">City</label>
+            <input id="bCity" value="Ahmedabad" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">24K Gold / 10g (₹)</label>
+            <input id="b24" type="number" step="1" required placeholder="79850" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">22K Gold / 10g (₹)</label>
+            <input id="b22" type="number" step="1" required placeholder="73200" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">18K Gold / 10g (₹)</label>
+            <input id="b18" type="number" step="1" required placeholder="59900" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Silver / 1kg (₹)</label>
+            <input id="bSilver" type="number" step="1" required placeholder="95400" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Making Charge / Note</label>
+          <input id="bNote" placeholder="e.g. Making charges 8% extra" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+        <div class="pt-2 flex justify-end gap-2">
+          <button type="button" onclick="closeModal('bullionModal')" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100">Cancel</button>
+          <button type="submit" class="px-5 py-2 rounded-xl text-sm font-semibold bg-amber-500 text-slate-950 hover:bg-amber-400">Save Rate</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    const SHARE_MODE = {{ 'true' if share_mode else 'false' }};
+    let currentClientId = {{ shared_client_id if share_mode else 1 }};
+    let clientsList = [];
+    let portfolioData = { holdings: [], summary: {}, bullion: {} };
+    let bookmarksList = [];
+    let pnlChart = null;
+    let allocChart = null;
+
+    const fmtINR = (val) => '₹' + Number(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const fmtINR0 = (val) => '₹' + Number(val || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 });
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      document.getElementById('toastMsg').textContent = msg;
+      t.classList.remove('hidden');
+      setTimeout(() => t.classList.add('hidden'), 3000);
+    }
+
+    function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
+    function closeModal(id) {
+      const modal = document.getElementById(id);
+      if (modal) modal.classList.add('hidden');
+      if (id === 'holdingModal') resetHoldingForm();
+    }
+
+    function resetHoldingForm() {
+      const form = document.querySelector('#holdingModal form');
+      if (form) form.reset();
+      const sym = document.getElementById('hSymbol');
+      const ven = document.getElementById('hVendor');
+      const sug = document.getElementById('assetSuggestions');
+      const editId = document.getElementById('hEditId');
+      const title = document.getElementById('holdingModalTitle');
+      if (sym) sym.value = '';
+      if (ven) ven.value = 'NSE';
+      if (sug) sug.classList.add('hidden');
+      if (editId) editId.value = '';
+      if (title) title.textContent = 'Add Portfolio Holding';
+    }
+
+    function switchTab(tab) {
+      ['portfolio', 'stocks', 'bullion'].forEach(t => {
+        const el = document.getElementById('tab-' + t);
+        if (el) el.classList.toggle('hidden', t !== tab);
+      });
+      document.querySelectorAll('.nav-icon-btn').forEach(btn => {
+        const active = btn.dataset.tab === tab;
+        btn.className = active
+          ? 'nav-icon-btn p-2 rounded-lg bg-emerald-600 text-white shadow transition'
+          : 'nav-icon-btn p-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-700 transition';
+      });
+    }
+
+    async function loadClients() {
+      const res = await fetch('/api/clients');
+      const data = await res.json();
+      clientsList = data.clients || [];
+      updateBackendBadge(data.backend);
+
+      const sel = document.getElementById('clientSelect');
+      if (sel) {
+        sel.innerHTML = clientsList.map(c => `<option value="${c.id}" ${c.id == currentClientId ? 'selected' : ''}>${c.name}</option>`).join('');
+      }
+    }
+
+    function updateBackendBadge(backend) {
+      const badge = document.getElementById('backendBadge');
+      if (!badge || !backend) return;
+      const isMysql = backend.mode === 'php_mysql';
+      badge.innerHTML = `
+        <span class="w-2 h-2 rounded-full ${isMysql ? 'bg-emerald-400' : 'bg-amber-400'}"></span>
+        <span>${backend.label}</span>
+      `;
+    }
+
+    function onClientChange() {
+      currentClientId = Number(document.getElementById('clientSelect').value);
+      refreshAll(false);
+    }
+
+    function copyShareLink() {
+      const client = clientsList.find(c => Number(c.id) === Number(currentClientId));
+      if (!client) return;
+      const url = `${window.location.origin}/share/${client.share_token}`;
+      navigator.clipboard.writeText(url).then(() => {
+        showToast('Client share link copied! ' + url);
+      });
+    }
+
+    async function loadPortfolio(refresh = false) {
+      const res = await fetch(`/api/portfolio/${currentClientId}?refresh=${refresh}`);
+      portfolioData = await res.json();
+      renderKPIs();
+      renderCharts();
+      renderHoldingsTable();
+      renderBullion();
+    }
+
+    function renderKPIs() {
+      const s = portfolioData.summary || {};
+      document.getElementById('kpiInvested').textContent = fmtINR(s.total_invested);
+      document.getElementById('kpiCurrent').textContent = fmtINR(s.total_current);
+      document.getElementById('kpiCount').textContent = `${s.total_count || 0} active holdings`;
+
+      const pnlEl = document.getElementById('kpiPnl');
+      const pctEl = document.getElementById('kpiPnlPct');
+      const cardEl = document.getElementById('kpiPnlCard');
+      const pos = s.is_positive;
+      const sign = pos ? '+' : '';
+      pnlEl.textContent = sign + fmtINR(s.net_pnl);
+      pnlEl.className = `mt-2 text-2xl font-extrabold tabular-nums ${pos ? 'text-emerald-600' : 'text-rose-600'}`;
+      pctEl.textContent = `${sign}${Number(s.net_pnl_pct || 0).toFixed(2)}% overall return`;
+      pctEl.className = `mt-1 text-xs font-semibold tabular-nums ${pos ? 'text-emerald-600' : 'text-rose-600'}`;
+      cardEl.className = `rounded-2xl p-5 border shadow-sm ${pos ? 'bg-emerald-50/40 border-emerald-200' : 'bg-rose-50/40 border-rose-200'}`;
+
+      document.getElementById('kpiWinners').textContent = `${s.winners || 0} Profit`;
+      document.getElementById('kpiLosers').textContent = `${s.losers || 0} Negative`;
+    }
+
+    function getFilteredHoldings() {
+      const filter = document.getElementById('holdingFilter')?.value || 'ALL';
+      let rows = portfolioData.holdings || [];
+      if (filter === 'PROFIT') rows = rows.filter(r => r.pnl >= 0);
+      else if (filter === 'LOSS') rows = rows.filter(r => r.pnl < 0);
+      else if (filter === 'STOCK') rows = rows.filter(r => r.asset_type === 'STOCK');
+      else if (filter === 'GOLD') rows = rows.filter(r => r.asset_type.startsWith('GOLD'));
+      else if (filter === 'SILVER') rows = rows.filter(r => r.asset_type === 'SILVER');
+      else if (filter === 'BULLION') rows = rows.filter(r => r.asset_type !== 'STOCK');
+      return rows;
+    }
+
+    function setCategoryFilter(filterKey) {
+      const sel = document.getElementById('holdingFilter');
+      if (sel) {
+        sel.value = (sel.value === filterKey && filterKey !== 'ALL') ? 'ALL' : filterKey;
+      }
+      onHoldingFilterChange();
+    }
+
+    function onHoldingFilterChange() {
+      const filter = document.getElementById('holdingFilter')?.value || 'ALL';
+      const badge = document.getElementById('chartFilterBadge');
+      if (badge) {
+        if (filter === 'ALL') {
+          badge.classList.add('hidden');
+        } else {
+          const labels = { STOCK: 'Stocks', GOLD: 'Gold', SILVER: 'Silver', PROFIT: 'Profitable', LOSS: 'Negative', BULLION: 'Gold & Silver' };
+          badge.textContent = `Filter: ${labels[filter] || filter} ×`;
+          badge.classList.remove('hidden');
+        }
+      }
+      renderPnlChart();
+      renderHoldingsTable();
+    }
+
+    function renderPnlChart() {
+      const holdings = getFilteredHoldings();
+      const labels = holdings.map(h => h.symbol);
+      const pnls = holdings.map(h => h.pnl);
+      const colors = pnls.map(v => v >= 0 ? '#10b981' : '#f43f5e');
+
+      if (pnlChart) pnlChart.destroy();
+      pnlChart = new Chart(document.getElementById('pnlChart'), {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [{
+            label: 'Net P&L (₹)',
+            data: pnls,
+            backgroundColor: colors,
+            borderRadius: 6,
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            y: {
+              grid: { color: '#f1f5f9' },
+              ticks: { callback: v => '₹' + Number(v).toLocaleString('en-IN') }
+            },
+            x: { grid: { display: false } }
+          }
+        }
+      });
+    }
+
+    function renderCharts() {
+      renderPnlChart();
+
+      const holdings = portfolioData.holdings || [];
+      const alloc = { Stocks: 0, Gold: 0, Silver: 0 };
+      holdings.forEach(h => {
+        if (h.asset_type === 'STOCK') alloc.Stocks += h.current_value;
+        else if (h.asset_type.startsWith('GOLD')) alloc.Gold += h.current_value;
+        else alloc.Silver += h.current_value;
+      });
+
+      const idxToFilter = ['STOCK', 'GOLD', 'SILVER'];
+
+      if (allocChart) allocChart.destroy();
+      allocChart = new Chart(document.getElementById('allocChart'), {
+        type: 'doughnut',
+        data: {
+          labels: ['Stocks', 'Gold', 'Silver'],
+          datasets: [{
+            data: [alloc.Stocks, alloc.Gold, alloc.Silver],
+            backgroundColor: ['#0f172a', '#f59e0b', '#94a3b8'],
+            borderWidth: 0,
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '65%',
+          onClick: (_evt, elements) => {
+            if (elements && elements.length > 0) {
+              const idx = elements[0].index;
+              setCategoryFilter(idxToFilter[idx] || 'ALL');
+            }
+          },
+          onHover: (evt, elements) => {
+            if (evt.native && evt.native.target) {
+              evt.native.target.style.cursor = elements && elements.length > 0 ? 'pointer' : 'default';
+            }
+          },
+          plugins: {
+            legend: {
+              position: 'bottom',
+              onClick: (_evt, legendItem) => {
+                setCategoryFilter(idxToFilter[legendItem.index] || 'ALL');
+              }
+            }
+          }
+        }
+      });
+    }
+
+    function renderHoldingsTable() {
+      const rows = getFilteredHoldings();
+
+      const tbody = document.getElementById('holdingsBody');
+      const mobileList = document.getElementById('holdingsMobileList');
+      if (rows.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="9" class="py-10 text-center text-slate-400">No holdings match this filter.</td></tr>`;
+        if (mobileList) mobileList.innerHTML = `<div class="py-8 px-4 text-center text-sm text-slate-400">No holdings match this filter.</div>`;
+        return;
+      }
+
+      if (mobileList) {
+        mobileList.innerHTML = rows.map(h => {
+          const pos = h.pnl >= 0;
+          const badgeCls = pos ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700';
+          const sign = pos ? '+' : '';
+          return `
+            <div class="p-4 space-y-3">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="font-bold text-slate-900">${h.symbol}</span>
+                    <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-semibold">${h.vendor_or_exchange}</span>
+                  </div>
+                  <div class="text-xs text-slate-500 truncate">${h.asset_name}</div>
+                </div>
+                <div class="text-right shrink-0">
+                  <span class="inline-block px-2 py-0.5 rounded-lg font-bold text-xs tabular-nums ${badgeCls}">
+                    ${sign}${fmtINR(h.pnl)} (${sign}${Number(h.pnl_pct).toFixed(2)}%)
+                  </span>
+                </div>
+              </div>
+              <div class="grid grid-cols-2 gap-2 text-xs bg-slate-50 rounded-xl p-2.5 tabular-nums">
+                <div><span class="text-slate-400">Qty:</span> <span class="font-semibold text-slate-900">${Number(h.quantity)}</span></div>
+                <div class="text-right"><span class="text-slate-400">Buy:</span> <span class="font-semibold text-slate-700">${fmtINR(h.buy_price)}</span></div>
+                <div><span class="text-slate-400">Live:</span> <span class="font-semibold text-slate-900">${fmtINR(h.current_price)}</span></div>
+                <div class="text-right"><span class="text-slate-400">Val:</span> <span class="font-bold text-slate-900">${fmtINR(h.current_value)}</span></div>
+              </div>
+              ${!SHARE_MODE ? `
+              <div class="flex items-center justify-between text-xs pt-0.5">
+                <span class="text-slate-400">Invested: ${fmtINR(h.invested_value)}</span>
+                <div class="flex items-center gap-3">
+                  <button onclick="editHolding(${h.id})" class="flex items-center gap-1 text-indigo-600 font-semibold">
+                    <i data-lucide="pencil" class="w-3.5 h-3.5"></i> Edit
+                  </button>
+                  <button onclick="deleteHolding(${h.id})" class="flex items-center gap-1 text-rose-600 font-semibold">
+                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Remove
+                  </button>
+                </div>
+              </div>` : ''}
+            </div>
+          `;
+        }).join('');
+      }
+
+      tbody.innerHTML = rows.map(h => {
+        const pos = h.pnl >= 0;
+        const badgeCls = pos ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700';
+        const sign = pos ? '+' : '';
+        return `
+          <tr onmouseenter="showStockHover(event, '${h.symbol}', '${h.asset_name.replace(/'/g, "\\'")}')" onmousemove="moveStockHover(event)" onmouseleave="hideStockHover()" class="hover:bg-slate-50/80 transition cursor-default">
+            <td class="py-3.5 px-4">
+              <div class="font-bold text-slate-900">${h.symbol}</div>
+              <div class="text-xs text-slate-500">${h.asset_name}</div>
+            </td>
+            <td class="py-3.5 px-4">
+              <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-xs font-medium">${h.vendor_or_exchange}</span>
+            </td>
+            <td class="py-3.5 px-4 text-right tabular-nums font-medium">${Number(h.quantity)}</td>
+            <td class="py-3.5 px-4 text-right tabular-nums text-slate-600">${fmtINR(h.buy_price)}</td>
+            <td class="py-3.5 px-4 text-right tabular-nums font-semibold text-slate-900">${fmtINR(h.current_price)}</td>
+            <td class="py-3.5 px-4 text-right tabular-nums text-slate-600">${fmtINR(h.invested_value)}</td>
+            <td class="py-3.5 px-4 text-right tabular-nums font-semibold text-slate-900">${fmtINR(h.current_value)}</td>
+            <td class="py-3.5 px-4 text-right tabular-nums">
+              <span class="inline-flex flex-col items-end px-2.5 py-1 rounded-lg font-bold text-xs ${badgeCls}">
+                <span>${sign}${fmtINR(h.pnl)}</span>
+                <span>(${sign}${Number(h.pnl_pct).toFixed(2)}%)</span>
+              </span>
+            </td>
+            ${!SHARE_MODE ? `
+            <td class="py-3.5 px-4 text-center whitespace-nowrap">
+              <button onclick="editHolding(${h.id})" class="text-slate-400 hover:text-indigo-600 p-1 rounded" title="Edit">
+                <i data-lucide="pencil" class="w-4 h-4"></i>
+              </button>
+              <button onclick="deleteHolding(${h.id})" class="text-slate-400 hover:text-rose-600 p-1 rounded" title="Remove">
+                <i data-lucide="trash-2" class="w-4 h-4"></i>
+              </button>
+            </td>` : ''}
+          </tr>
+        `;
+      }).join('');
+      lucide.createIcons();
+    }
+
+    function showStockHover(event, symbol, name) {
+      if (window.matchMedia && window.matchMedia('(hover: none)').matches) return;
+      const card = document.getElementById('stockHoverCard');
+      if (!card) return;
+      const matches = (portfolioData.holdings || []).filter(h => h.symbol.toUpperCase() === symbol.toUpperCase());
+      const bm = (bookmarksList || []).find(b => b.symbol.toUpperCase() === symbol.toUpperCase());
+      const q = (bm && bm.quote) ? bm.quote : null;
+
+      const fmtPct = (pct) => {
+        const val = Number(pct || 0);
+        const pos = val >= 0;
+        const sign = pos ? '+' : '';
+        return `<span class="font-bold ${pos ? 'text-emerald-400' : 'text-rose-400'}">${sign}${val.toFixed(2)}%</span>`;
+      };
+
+      const totalQty = matches.reduce((s, h) => s + Number(h.quantity), 0);
+      const qtyBadge = matches.length > 0
+        ? `<span class="px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300 text-[11px] font-bold tabular-nums">Qty: ${totalQty}</span>`
+        : `<span class="px-2 py-0.5 rounded bg-slate-800 text-slate-300 text-[10px] font-semibold">0 Qty</span>`;
+
+      let marketHtml = '';
+      if (q && q.price > 0) {
+        marketHtml = `
+          <div class="grid grid-cols-2 gap-y-1.5 pt-1 tabular-nums">
+            <span class="text-slate-400">Yesterday Rate</span>
+            <span class="text-right font-semibold text-white">${fmtINR(q.prev_close)} (${fmtPct(q.change_pct)})</span>
+            <span class="text-slate-400">15 Days Avg</span>
+            <span class="text-right font-semibold text-white">${fmtINR(q.avg_15d)} (${fmtPct(q.pct_vs_15d)})</span>
+            <span class="text-slate-400">1 Month Avg</span>
+            <span class="text-right font-semibold text-white">${fmtINR(q.avg_1m)} (${fmtPct(q.pct_vs_1m)})</span>
+            <span class="text-slate-400">3 Months Avg</span>
+            <span class="text-right font-semibold text-white">${fmtINR(q.avg_3m)} (${fmtPct(q.pct_vs_3m)})</span>
+          </div>
+        `;
+      }
+
+      let portfolioHtml = '';
+      if (matches.length > 0) {
+        const totalInv = matches.reduce((s, h) => s + Number(h.invested_value), 0);
+        const totalCur = matches.reduce((s, h) => s + Number(h.current_value), 0);
+        const totalPnl = totalCur - totalInv;
+        const pnlPct = totalInv > 0 ? (totalPnl / totalInv) * 100 : 0;
+        const pos = totalPnl >= 0;
+        const sign = pos ? '+' : '';
+        portfolioHtml = `
+          <div class="border-t border-slate-700 pt-2 mt-2 grid grid-cols-2 gap-y-1.5 tabular-nums">
+            <span class="text-slate-400">Total Invested</span>
+            <span class="text-right font-semibold text-white">${fmtINR(totalInv)}</span>
+            <span class="text-slate-400">Current Value</span>
+            <span class="text-right font-semibold text-white">${fmtINR(totalCur)}</span>
+            <span class="text-slate-400">Profit / Loss</span>
+            <span class="text-right font-bold ${pos ? 'text-emerald-400' : 'text-rose-400'}">${sign}${fmtINR(totalPnl)} (${sign}${pnlPct.toFixed(2)}%)</span>
+          </div>
+        `;
+      } else if (!marketHtml) {
+        portfolioHtml = `<div class="text-slate-400 pt-1">Not in your portfolio yet. Click <strong>+ Add to Portfolio</strong> to track investment &amp; P&amp;L.</div>`;
+      }
+
+      card.innerHTML = `
+        <div class="flex items-center justify-between border-b border-slate-700 pb-2">
+          <div>
+            <div class="font-bold text-sm text-white">${symbol}</div>
+            <div class="text-[11px] text-slate-400 truncate max-w-[180px]">${name}</div>
+          </div>
+          ${qtyBadge}
+        </div>
+        ${marketHtml}
+        ${portfolioHtml}
+      `;
+
+      card.classList.remove('hidden');
+      moveStockHover(event);
+    }
+
+    function moveStockHover(event) {
+      const card = document.getElementById('stockHoverCard');
+      if (!card || card.classList.contains('hidden')) return;
+      const pad = 16;
+      const rect = card.getBoundingClientRect();
+      const w = rect.width || 295;
+      const h = rect.height || 230;
+      let x = event.clientX + pad;
+      let y = event.clientY + pad;
+      if (x + w > window.innerWidth) x = event.clientX - w - pad;
+      if (y + h > window.innerHeight) y = event.clientY - h - pad;
+      card.style.left = x + 'px';
+      card.style.top = y + 'px';
+    }
+
+    function hideStockHover() {
+      const card = document.getElementById('stockHoverCard');
+      if (card) card.classList.add('hidden');
+    }
+
+    let bookmarkFilter = 'ALL';
+
+    function setBookmarkFilter(ex) {
+      bookmarkFilter = ex;
+      ['ALL', 'NSE', 'BSE'].forEach(k => {
+        const el = document.getElementById('bmKpi' + k);
+        if (!el) return;
+        el.className = (k === ex)
+          ? 'text-left bg-white rounded-2xl p-2.5 sm:p-4 border-2 border-slate-900 shadow-sm transition hover:shadow min-w-0'
+          : 'text-left bg-white rounded-2xl p-2.5 sm:p-4 border border-slate-200 shadow-sm transition hover:shadow opacity-80 hover:opacity-100 min-w-0';
+      });
+      renderBookmarksGrid();
+    }
+
+    async function loadBookmarks(refresh = false) {
+      if (SHARE_MODE) return;
+      const res = await fetch(`/api/bookmarks?client_id=${currentClientId}&refresh=${refresh}`);
+      const data = await res.json();
+      bookmarksList = data.bookmarks || [];
+
+      const nseCount = bookmarksList.filter(b => (b.exchange || '').toUpperCase() === 'NSE' || b.symbol.endsWith('.NS')).length;
+      const bseCount = bookmarksList.filter(b => (b.exchange || '').toUpperCase() === 'BSE' || b.symbol.endsWith('.BO')).length;
+      const cAll = document.getElementById('bmCountALL');
+      const cNse = document.getElementById('bmCountNSE');
+      const cBse = document.getElementById('bmCountBSE');
+      if (cAll) cAll.textContent = bookmarksList.length;
+      if (cNse) cNse.textContent = nseCount;
+      if (cBse) cBse.textContent = bseCount;
+
+      renderBookmarksGrid();
+    }
+
+    function renderBookmarksGrid() {
+      const grid = document.getElementById('bookmarksGrid');
+      if (!grid) return;
+
+      let list = bookmarksList;
+      if (bookmarkFilter === 'NSE') {
+        list = bookmarksList.filter(b => (b.exchange || '').toUpperCase() === 'NSE' || b.symbol.endsWith('.NS'));
+      } else if (bookmarkFilter === 'BSE') {
+        list = bookmarksList.filter(b => (b.exchange || '').toUpperCase() === 'BSE' || b.symbol.endsWith('.BO'));
+      }
+
+      if (list.length === 0) {
+        const msg = bookmarksList.length === 0
+          ? 'No bookmarked stocks yet. Search above and click <strong>★ Bookmark</strong> to pin stocks here.'
+          : `No ${bookmarkFilter} bookmarked stocks yet.`;
+        grid.innerHTML = `<div class="col-span-full bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">${msg}</div>`;
+        return;
+      }
+
+      grid.innerHTML = list.map(b => {
+        const q = b.quote || {};
+        const pos = (q.change || 0) >= 0;
+        const sign = pos ? '+' : '';
+        return `
+          <div onmouseenter="showStockHover(event, '${b.symbol}', '${b.name.replace(/'/g, "\\'")}')" onmousemove="moveStockHover(event)" onmouseleave="hideStockHover()" class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm card-hover flex flex-col justify-between">
+            <div>
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <span class="text-xs font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-600">${b.exchange}</span>
+                  <h4 class="font-bold text-slate-900 mt-1.5">${b.symbol}</h4>
+                  <p class="text-xs text-slate-500 line-clamp-1">${b.name}</p>
+                </div>
+                <button onclick="removeBookmark('${b.symbol}')" title="Unpin Bookmark" class="text-amber-400 hover:text-slate-400">
+                  <i data-lucide="star" class="w-4 h-4 fill-amber-400"></i>
+                </button>
+              </div>
+              <div class="mt-4 flex items-baseline justify-between">
+                <span class="text-xl font-extrabold text-slate-900 tabular-nums">${fmtINR(q.price)}</span>
+                <span class="text-xs font-bold px-2 py-0.5 rounded-md tabular-nums ${pos ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">
+                  ${sign}${Number(q.change_pct || 0).toFixed(2)}%
+                </span>
+              </div>
+            </div>
+            <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+              <span class="text-slate-400">${q.is_live ? '● Live' : '● Reference'}</span>
+              <button onclick="prefillHolding('${b.symbol}', '${b.name.replace(/'/g, "\\'")}', '${b.exchange}', ${q.price || 0})" class="font-semibold text-emerald-600 hover:text-emerald-700">
+                + Add to Portfolio
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+      lucide.createIcons();
+    }
+
+    function showStockHover(event, symbol, name) {
+      if (window.matchMedia && window.matchMedia('(hover: none)').matches) return;
+      const card = document.getElementById('stockHoverCard');
+      if (!card) return;
+      const matches = (portfolioData.holdings || []).filter(h => h.symbol.toUpperCase() === symbol.toUpperCase());
+      const bm = (bookmarksList || []).find(b => b.symbol.toUpperCase() === symbol.toUpperCase());
+      const q = (bm && bm.quote) ? bm.quote : null;
+
+      const fmtPct = (pct) => {
+        const val = Number(pct || 0);
+        const pos = val >= 0;
+        const sign = pos ? '+' : '';
+        return `<span class="font-bold ${pos ? 'text-emerald-400' : 'text-rose-400'}">${sign}${val.toFixed(2)}%</span>`;
+      };
+
+      const totalQty = matches.reduce((s, h) => s + Number(h.quantity), 0);
+      const qtyBadge = matches.length > 0
+        ? `<span class="px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300 text-[11px] font-bold tabular-nums">Qty: ${totalQty}</span>`
+        : `<span class="px-2 py-0.5 rounded bg-slate-800 text-slate-300 text-[10px] font-semibold">0 Qty</span>`;
+
+      let marketHtml = '';
+      if (q && q.price > 0) {
+        marketHtml = `
+          <div class="grid grid-cols-2 gap-y-1.5 pt-1 tabular-nums">
+            <span class="text-slate-400">Yesterday Rate</span>
+            <span class="text-right font-semibold text-white">${fmtINR(q.prev_close)} (${fmtPct(q.change_pct)})</span>
+            <span class="text-slate-400">15 Days Avg</span>
+            <span class="text-right font-semibold text-white">${fmtINR(q.avg_15d)} (${fmtPct(q.pct_vs_15d)})</span>
+            <span class="text-slate-400">1 Month Avg</span>
+            <span class="text-right font-semibold text-white">${fmtINR(q.avg_1m)} (${fmtPct(q.pct_vs_1m)})</span>
+            <span class="text-slate-400">3 Months Avg</span>
+            <span class="text-right font-semibold text-white">${fmtINR(q.avg_3m)} (${fmtPct(q.pct_vs_3m)})</span>
+          </div>
+        `;
+      }
+
+      let portfolioHtml = '';
+      if (matches.length > 0) {
+        const totalInv = matches.reduce((s, h) => s + Number(h.invested_value), 0);
+        const totalCur = matches.reduce((s, h) => s + Number(h.current_value), 0);
+        const totalPnl = totalCur - totalInv;
+        const pnlPct = totalInv > 0 ? (totalPnl / totalInv) * 100 : 0;
+        const pos = totalPnl >= 0;
+        const sign = pos ? '+' : '';
+        portfolioHtml = `
+          <div class="border-t border-slate-700 pt-2 mt-2 grid grid-cols-2 gap-y-1.5 tabular-nums">
+            <span class="text-slate-400">Total Invested</span>
+            <span class="text-right font-semibold text-white">${fmtINR(totalInv)}</span>
+            <span class="text-slate-400">Current Value</span>
+            <span class="text-right font-semibold text-white">${fmtINR(totalCur)}</span>
+            <span class="text-slate-400">Profit / Loss</span>
+            <span class="text-right font-bold ${pos ? 'text-emerald-400' : 'text-rose-400'}">${sign}${fmtINR(totalPnl)} (${sign}${pnlPct.toFixed(2)}%)</span>
+          </div>
+        `;
+      } else if (!marketHtml) {
+        portfolioHtml = `<div class="text-slate-400 pt-1">Not in your portfolio yet. Click <strong>+ Add to Portfolio</strong> to track investment &amp; P&amp;L.</div>`;
+      }
+
+      card.innerHTML = `
+        <div class="flex items-center justify-between border-b border-slate-700 pb-2">
+          <div>
+            <div class="font-bold text-sm text-white">${symbol}</div>
+            <div class="text-[11px] text-slate-400 truncate max-w-[180px]">${name}</div>
+          </div>
+          ${qtyBadge}
+        </div>
+        ${marketHtml}
+        ${portfolioHtml}
+      `;
+
+      card.classList.remove('hidden');
+      moveStockHover(event);
+    }
+
+    function moveStockHover(event) {
+      const card = document.getElementById('stockHoverCard');
+      if (!card || card.classList.contains('hidden')) return;
+      const pad = 16;
+      const rect = card.getBoundingClientRect();
+      const w = rect.width || 295;
+      const h = rect.height || 230;
+      let x = event.clientX + pad;
+      let y = event.clientY + pad;
+      if (x + w > window.innerWidth) x = event.clientX - w - pad;
+      if (y + h > window.innerHeight) y = event.clientY - h - pad;
+      card.style.left = x + 'px';
+      card.style.top = y + 'px';
+    }
+
+    function hideStockHover() {
+      const card = document.getElementById('stockHoverCard');
+      if (card) card.classList.add('hidden');
+    }
+
+    async function doStockSearch() {
+      const q = document.getElementById('stockSearchInput').value.trim();
+      const ex = document.getElementById('exchangeFilter')?.value || 'ALL';
+      const res = await fetch(`/api/stocks/search?q=${encodeURIComponent(q)}&exchange=${encodeURIComponent(ex)}`);
+      const data = await res.json();
+      const wrap = document.getElementById('searchResultsWrap');
+      const grid = document.getElementById('searchResultsGrid');
+      wrap.classList.remove('hidden');
+
+      const results = data.results || [];
+      if (results.length === 0) {
+        grid.innerHTML = `<div class="text-sm text-slate-500 col-span-full">No matching stocks found. Try symbols like RELIANCE, TCS, or TITAN.</div>`;
+        return;
+      }
+
+      // Fetch live quotes for results (up to 18 when browsing all NSE/BSE)
+      const detailed = await Promise.all(results.slice(0, 18).map(async item => {
+        const qr = await fetch(`/api/stocks/quote/${encodeURIComponent(item.symbol)}`);
+        const qd = await qr.json();
+        return { ...item, quote: qd.quote || {} };
+      }));
+
+      grid.innerHTML = detailed.map(item => {
+        const q = item.quote;
+        const pos = (q.change || 0) >= 0;
+        const sign = pos ? '+' : '';
+        const exBadge = item.exchange === 'BSE'
+          ? 'bg-amber-100 text-amber-800'
+          : (item.exchange === 'NSE' ? 'bg-blue-100 text-blue-800' : 'bg-slate-200 text-slate-700');
+        return `
+          <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${exBadge}">${item.exchange}</span>
+                <span class="font-bold text-sm text-slate-900 truncate">${item.symbol}</span>
+              </div>
+              <div class="text-xs text-slate-500 truncate mt-0.5">${item.name}</div>
+              <div class="mt-1 flex items-center gap-2">
+                <span class="font-bold text-sm tabular-nums">${fmtINR(q.price)}</span>
+                <span class="text-xs font-semibold ${pos ? 'text-emerald-600' : 'text-rose-600'}">${sign}${Number(q.change_pct || 0).toFixed(2)}%</span>
+              </div>
+            </div>
+            <div class="flex flex-col gap-1.5 shrink-0">
+              <button onclick="addBookmark('${item.symbol}', '${item.name.replace(/'/g, "\\'")}', '${item.exchange}')" class="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-800 text-xs font-semibold">
+                ★ Bookmark
+              </button>
+              <button onclick="prefillHolding('${item.symbol}', '${item.name.replace(/'/g, "\\'")}', '${item.exchange}', ${q.price || 0})" class="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold">
+                + Portfolio
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderBullion() {
+      const b = portfolioData.bullion || {};
+      document.getElementById('mcxGold24').textContent = fmtINR0(b.mcx_gold_24k_10g);
+      document.getElementById('mcxGold22').textContent = fmtINR0(b.mcx_gold_22k_10g);
+      document.getElementById('mcxSilver').textContent = fmtINR0(b.mcx_silver_1kg);
+      document.getElementById('mcxUsdInr').textContent = '₹' + Number(b.usdinr || 84.5).toFixed(2);
+      document.getElementById('bullionLiveBadge').textContent = b.is_live ? '● Live Global Parity' : '● Reference / Cached Rates';
+      document.getElementById('bullionUpdated').textContent = b.updated_at ? 'Updated: ' + b.updated_at : '';
+
+      const tbody = document.getElementById('bullionBody');
+      const mobileList = document.getElementById('bullionMobileList');
+      const vendors = b.vendors || [];
+
+      if (mobileList) {
+        mobileList.innerHTML = vendors.map(v => {
+          const diff = Number(v.vs_mcx_24k || 0);
+          const catBadge = v.category === 'MCX'
+            ? 'bg-amber-100 text-amber-800'
+            : (v.category === 'AHMEDABAD_LOCAL' ? 'bg-indigo-100 text-indigo-800' : 'bg-emerald-100 text-emerald-800');
+          return `
+            <div class="p-4 space-y-2.5">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <div class="font-bold text-slate-900 text-sm">${v.source_name}</div>
+                  <div class="text-xs text-slate-500">${v.city}</div>
+                </div>
+                <span class="px-2 py-0.5 rounded-md text-[10px] font-semibold shrink-0 ${catBadge}">${v.category.replace('_', ' ')}</span>
+              </div>
+              <div class="grid grid-cols-2 gap-2 text-xs bg-slate-50 rounded-xl p-2.5 tabular-nums">
+                <div><span class="text-slate-400">24K (10g):</span> <span class="font-bold text-slate-900">${fmtINR0(v.gold_24k_10g)}</span></div>
+                <div class="text-right"><span class="text-slate-400">22K (10g):</span> <span class="font-semibold text-slate-800">${fmtINR0(v.gold_22k_10g)}</span></div>
+                <div><span class="text-slate-400">Silver (1kg):</span> <span class="font-semibold text-slate-900">${fmtINR0(v.silver_1kg)}</span></div>
+                <div class="text-right"><span class="text-slate-400">vs MCX:</span> <span class="font-semibold ${diff > 0 ? 'text-amber-700' : 'text-slate-500'}">${diff === 0 ? 'Benchmark' : '+' + fmtINR0(diff)}</span></div>
+              </div>
+              ${v.making_charge_note ? `<div class="text-[11px] text-slate-500">${v.making_charge_note}</div>` : ''}
+            </div>
+          `;
+        }).join('');
+      }
+      tbody.innerHTML = vendors.map(v => {
+        const diff = Number(v.vs_mcx_24k || 0);
+        const catBadge = v.category === 'MCX'
+          ? 'bg-amber-100 text-amber-800'
+          : (v.category === 'AHMEDABAD_LOCAL' ? 'bg-indigo-100 text-indigo-800' : 'bg-emerald-100 text-emerald-800');
+        return `
+          <tr class="hover:bg-slate-50 transition">
+            <td class="py-3.5 px-4">
+              <div class="font-bold text-slate-900">${v.source_name}</div>
+              <div class="text-xs text-slate-500">${v.city}</div>
+            </td>
+            <td class="py-3.5 px-4">
+              <span class="px-2 py-0.5 rounded-md text-xs font-semibold ${catBadge}">${v.category.replace('_', ' ')}</span>
+            </td>
+            <td class="py-3.5 px-4 text-right font-bold tabular-nums text-slate-900">${fmtINR0(v.gold_24k_10g)}</td>
+            <td class="py-3.5 px-4 text-right font-semibold tabular-nums text-slate-700">${fmtINR0(v.gold_22k_10g)}</td>
+            <td class="py-3.5 px-4 text-right tabular-nums text-slate-600">${fmtINR0(v.gold_18k_10g)}</td>
+            <td class="py-3.5 px-4 text-right font-semibold tabular-nums text-slate-900">${fmtINR0(v.silver_1kg)}</td>
+            <td class="py-3.5 px-4 text-right tabular-nums text-xs font-semibold ${diff > 0 ? 'text-amber-700' : 'text-slate-500'}">
+              ${diff === 0 ? 'Benchmark' : '+' + fmtINR0(diff)}
+            </td>
+            <td class="py-3.5 px-4 text-xs text-slate-500">${v.making_charge_note || '-'}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function prefillHolding(symbol, name, exchange, price) {
+      document.getElementById('hAssetType').value = exchange === 'BSE' ? 'STOCK_BSE' : 'STOCK_NSE';
+      document.getElementById('hSymbol').value = symbol;
+      document.getElementById('hName').value = name;
+      document.getElementById('hVendor').value = exchange || 'NSE';
+      document.getElementById('hPrice').value = price || '';
+      document.getElementById('assetSuggestions').classList.add('hidden');
+      openModal('holdingModal');
+    }
+
+    function onAssetTypeChange() {
+      const t = document.getElementById('hAssetType').value;
+      const sug = document.getElementById('assetSuggestions');
+      if (sug) sug.classList.add('hidden');
+
+      if (t === 'STOCK_NSE') {
+        document.getElementById('hVendor').value = 'NSE';
+        document.getElementById('hSymbol').value = '';
+        document.getElementById('hName').value = '';
+      } else if (t === 'STOCK_BSE') {
+        document.getElementById('hVendor').value = 'BSE';
+        document.getElementById('hSymbol').value = '';
+        document.getElementById('hName').value = '';
+      } else if (t === 'GOLD_24K') {
+        document.getElementById('hSymbol').value = 'GOLD-24K';
+        document.getElementById('hName').value = '24K Gold (per 10g)';
+        document.getElementById('hVendor').value = 'Manek Chowk Bullion';
+      } else if (t === 'GOLD_22K') {
+        document.getElementById('hSymbol').value = 'GOLD-22K';
+        document.getElementById('hName').value = '22K Gold (per 10g)';
+        document.getElementById('hVendor').value = 'Tanishq (C.G. Road)';
+      } else if (t === 'SILVER') {
+        document.getElementById('hSymbol').value = 'SILVER-1KG';
+        document.getElementById('hName').value = '999 Silver (per 1kg)';
+        document.getElementById('hVendor').value = 'MCX India';
+      }
+    }
+
+    let _assetSearchTimer = null;
+    function onAssetSearchInput() {
+      const t = document.getElementById('hAssetType').value;
+      const box = document.getElementById('assetSuggestions');
+      if (t !== 'STOCK_NSE' && t !== 'STOCK_BSE') {
+        box.classList.add('hidden');
+        return;
+      }
+      const q = document.getElementById('hName').value.trim();
+      document.getElementById('hSymbol').value = '';
+      if (q.length < 2) {
+        box.classList.add('hidden');
+        return;
+      }
+      clearTimeout(_assetSearchTimer);
+      _assetSearchTimer = setTimeout(async () => {
+        const ex = t === 'STOCK_BSE' ? 'BSE' : 'NSE';
+        const res = await fetch(`/api/stocks/search?q=${encodeURIComponent(q)}&exchange=${ex}`);
+        const data = await res.json();
+        const results = data.results || [];
+        if (results.length === 0) {
+          box.classList.add('hidden');
+          return;
+        }
+        box.innerHTML = `
+          <div class="px-3 py-1.5 bg-slate-50 text-[11px] font-semibold text-slate-500 sticky top-0 border-b border-slate-100">
+            ${results.length} matching stocks (scroll to view all)
+          </div>
+        ` + results.map(item => `
+          <button type="button" onclick="selectAssetSuggestion('${item.symbol}', '${item.name.replace(/'/g, "\\'")}', '${item.exchange}')"
+                  class="w-full text-left px-3 py-2 hover:bg-slate-50 flex items-center justify-between gap-2 text-xs">
+            <div class="min-w-0">
+              <div class="font-semibold text-slate-900 truncate">${item.name}</div>
+              <div class="text-slate-500">${item.symbol}</div>
+            </div>
+            <span class="px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${item.exchange === 'BSE' ? 'bg-amber-100 text-amber-800' : 'bg-blue-100 text-blue-800'}">${item.exchange}</span>
+          </button>
+        `).join('');
+        box.classList.remove('hidden');
+      }, 200);
+    }
+
+    async function selectAssetSuggestion(symbol, name, exchange) {
+      document.getElementById('hSymbol').value = symbol;
+      document.getElementById('hName').value = name;
+      document.getElementById('hVendor').value = exchange;
+      document.getElementById('assetSuggestions').classList.add('hidden');
+      try {
+        const res = await fetch(`/api/stocks/quote/${encodeURIComponent(symbol)}`);
+        const data = await res.json();
+        if (data.quote && data.quote.price > 0 && !document.getElementById('hPrice').value) {
+          document.getElementById('hPrice').value = data.quote.price;
+        }
+      } catch (_) {}
+    }
+
+    async function addBookmark(symbol, name, exchange) {
+      await fetch('/api/bookmarks', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ client_id: currentClientId, symbol, name, exchange })
+      });
+      showToast(`${symbol} bookmarked & pinned first!`);
+      loadBookmarks(false);
+    }
+
+    async function removeBookmark(symbol) {
+      await fetch(`/api/bookmarks/${encodeURIComponent(symbol)}?client_id=${currentClientId}`, { method: 'DELETE' });
+      showToast(`${symbol} removed from bookmarks`);
+      loadBookmarks(false);
+    }
+
+    function editHolding(id) {
+      const h = (portfolioData.holdings || []).find(item => Number(item.id) === Number(id));
+      if (!h) return;
+      document.getElementById('hEditId').value = h.id;
+      document.getElementById('holdingModalTitle').textContent = 'Edit Portfolio Holding';
+      if (h.asset_type === 'STOCK') {
+        document.getElementById('hAssetType').value = (h.vendor_or_exchange || '').toUpperCase() === 'BSE' ? 'STOCK_BSE' : 'STOCK_NSE';
+      } else {
+        document.getElementById('hAssetType').value = h.asset_type;
+      }
+      document.getElementById('hSymbol').value = h.symbol;
+      document.getElementById('hName').value = h.asset_name;
+      document.getElementById('hVendor').value = h.vendor_or_exchange;
+      document.getElementById('hQty').value = h.quantity;
+      document.getElementById('hPrice').value = h.buy_price;
+      document.getElementById('hDate').value = h.buy_date;
+      document.getElementById('hNotes').value = h.notes || '';
+      document.getElementById('assetSuggestions').classList.add('hidden');
+      openModal('holdingModal');
+    }
+
+    async function submitHolding(e) {
+      e.preventDefault();
+      const editId = document.getElementById('hEditId').value;
+      const rawType = document.getElementById('hAssetType').value;
+      const isStock = rawType === 'STOCK_NSE' || rawType === 'STOCK_BSE';
+      const assetName = document.getElementById('hName').value.trim();
+      let symbol = document.getElementById('hSymbol').value.trim().toUpperCase();
+      if (!symbol) {
+        const suffix = rawType === 'STOCK_BSE' ? '.BO' : '.NS';
+        symbol = isStock ? (assetName.split(' ')[0].toUpperCase() + suffix) : rawType.replace('_', '-');
+      }
+      const vendor = rawType === 'STOCK_BSE' ? 'BSE' : (rawType === 'STOCK_NSE' ? 'NSE' : document.getElementById('hVendor').value.trim());
+      const payload = {
+        client_id: currentClientId,
+        asset_type: isStock ? 'STOCK' : rawType,
+        symbol: symbol,
+        asset_name: assetName,
+        vendor_or_exchange: vendor,
+        quantity: Number(document.getElementById('hQty').value),
+        buy_price: Number(document.getElementById('hPrice').value),
+        buy_date: document.getElementById('hDate').value,
+        notes: document.getElementById('hNotes').value.trim() || null,
+      };
+      const url = editId ? `/api/portfolio/${editId}` : '/api/portfolio';
+      const method = editId ? 'PUT' : 'POST';
+      await fetch(url, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      closeModal('holdingModal');
+      showToast(editId ? 'Holding updated!' : 'Holding added to portfolio!');
+      loadPortfolio(false);
+    }
+
+    async function deleteHolding(id) {
+      await fetch(`/api/portfolio/${id}`, { method: 'DELETE' });
+      showToast('Holding deleted');
+      loadPortfolio(false);
+    }
+
+    async function submitClient(e) {
+      e.preventDefault();
+      const res = await fetch('/api/clients', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: document.getElementById('cName').value.trim(),
+          email: document.getElementById('cEmail').value.trim() || null,
+          phone: document.getElementById('cPhone').value.trim() || null,
+        })
+      });
+      const data = await res.json();
+      closeModal('clientModal');
+      await loadClients();
+      if (data.client) {
+        currentClientId = data.client.id;
+        document.getElementById('clientSelect').value = currentClientId;
+        refreshAll(false);
+        showToast(`Client "${data.client.name}" created!`);
+      }
+    }
+
+    async function submitBullion(e) {
+      e.preventDefault();
+      const payload = {
+        source_name: document.getElementById('bSource').value.trim(),
+        category: document.getElementById('bCat').value,
+        city: document.getElementById('bCity').value.trim(),
+        gold_24k_10g: Number(document.getElementById('b24').value),
+        gold_22k_10g: Number(document.getElementById('b22').value),
+        gold_18k_10g: Number(document.getElementById('b18').value),
+        silver_1kg: Number(document.getElementById('bSilver').value),
+        making_charge_note: document.getElementById('bNote').value.trim() || null,
+      };
+      await fetch('/api/bullion/rates', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      closeModal('bullionModal');
+      showToast('Vendor bullion rate saved!');
+      loadPortfolio(false);
+    }
+
+    async function refreshAll(force = false) {
+      const icon = document.getElementById('refreshIcon');
+      if (icon) icon.classList.add('animate-spin');
+      await Promise.all([loadPortfolio(force), loadBookmarks(force)]);
+      if (icon) icon.classList.remove('animate-spin');
+      if (force) showToast('Latest rates refreshed!');
+    }
+
+    (async function init() {
+      lucide.createIcons();
+      switchTab('portfolio');
+      await loadClients();
+      await refreshAll(false);
+    })();
+  </script>
+</body>
+</html>
