@@ -7,9 +7,12 @@ and bridges live Python market data with the PHP + MySQL (phpMyAdmin) backend.
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
+import os
 from pathlib import Path
 from typing import Any
 
+import requests
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
@@ -64,6 +67,21 @@ class BullionUpdate(BaseModel):
     gold_18k_10g: float = Field(gt=0)
     silver_1kg: float = Field(gt=0)
     making_charge_note: str | None = None
+
+
+class AlertCreate(BaseModel):
+    client_id: int = 1
+    symbol: str
+    asset_name: str
+    asset_type: str = "STOCK"
+    condition: str = "ABOVE"
+    target_price: float = Field(gt=0)
+
+
+class AlertCheckRequest(BaseModel):
+    client_id: int = 1
+    telegram_token: str | None = None
+    telegram_chat_id: str | None = None
 
 
 def _enrich_portfolio(client_id: int, force_refresh: bool = False) -> dict[str, Any]:
@@ -268,3 +286,90 @@ def api_update_holding(holding_id: int, payload: HoldingCreate):
 def api_delete_holding(holding_id: int):
     storage.delete_holding(holding_id)
     return {"ok": True}
+
+
+def _resolve_alert_price(alert: dict[str, Any], bullion_data: dict[str, Any]) -> float:
+    atype = str(alert.get("asset_type", "STOCK")).upper()
+    if atype == "GOLD_24K":
+        return float(bullion_data["mcx_gold_24k_10g"])
+    if atype == "GOLD_22K":
+        return float(bullion_data["mcx_gold_22k_10g"])
+    if atype == "SILVER":
+        return float(bullion_data["mcx_silver_1kg"])
+    quote = get_stock_quote(alert["symbol"])
+    return float(quote.get("price") or 0.0)
+
+
+@app.get("/api/alerts")
+def api_list_alerts(client_id: int = 1):
+    alerts = storage.list_alerts(client_id)
+    bullion_data = compute_live_mcx_and_vendors(storage.list_bullion_rates())
+    enriched = []
+    for a in alerts:
+        cur_price = _resolve_alert_price(a, bullion_data)
+        enriched.append({**a, "current_price": round(cur_price, 2)})
+    return {"ok": True, "alerts": enriched}
+
+
+@app.post("/api/alerts")
+def api_create_alert(payload: AlertCreate):
+    alert = storage.add_alert(payload.model_dump())
+    return {"ok": True, "alert": alert}
+
+
+@app.delete("/api/alerts/{alert_id}")
+def api_delete_alert(alert_id: int):
+    storage.delete_alert(alert_id)
+    return {"ok": True}
+
+
+@app.post("/api/alerts/{alert_id}/reset")
+def api_reset_alert(alert_id: int):
+    storage.reset_alert(alert_id)
+    return {"ok": True}
+
+
+@app.api_route("/api/alerts/check", methods=["GET", "POST"])
+def api_check_alerts(payload: AlertCheckRequest | None = None, client_id: int = 1):
+    cid = payload.client_id if payload else client_id
+    tg_token = (payload.telegram_token if payload and payload.telegram_token else None) or os.getenv("TELEGRAM_BOT_TOKEN")
+    tg_chat = (payload.telegram_chat_id if payload and payload.telegram_chat_id else None) or os.getenv("TELEGRAM_CHAT_ID")
+
+    alerts = storage.list_alerts(cid)
+    active = [a for a in alerts if not a["is_triggered"]]
+    if not active:
+        return {"ok": True, "triggered": []}
+
+    bullion_data = compute_live_mcx_and_vendors(storage.list_bullion_rates(), force_refresh=True)
+    triggered = []
+    now_str = datetime.now().strftime("%d %b %Y, %H:%M:%S")
+
+    for a in active:
+        cur_price = _resolve_alert_price(a, bullion_data)
+        if cur_price <= 0:
+            continue
+        cond = str(a["condition"]).upper()
+        target = float(a["target_price"])
+        hit = (cond == "ABOVE" and cur_price >= target) or (cond == "BELOW" and cur_price <= target)
+        if hit:
+            storage.mark_alert_triggered(int(a["id"]), now_str)
+            item = {**a, "current_price": round(cur_price, 2), "triggered_at": now_str, "is_triggered": 1}
+            triggered.append(item)
+
+            if tg_token and tg_chat:
+                dir_text = "reached/above" if cond == "ABOVE" else "dropped to/below"
+                msg = (
+                    f"🔔 StockGrow Price Alert!\n"
+                    f"{a['asset_name']} ({a['symbol']}) {dir_text} ₹{target:,.2f}\n"
+                    f"Current Rate: ₹{cur_price:,.2f}"
+                )
+                try:
+                    requests.post(
+                        f"https://api.telegram.org/bot{tg_token}/sendMessage",
+                        json={"chat_id": tg_chat, "text": msg},
+                        timeout=3,
+                    )
+                except Exception:
+                    pass
+
+    return {"ok": True, "triggered": triggered}

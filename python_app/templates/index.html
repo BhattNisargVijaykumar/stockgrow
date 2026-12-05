@@ -54,6 +54,13 @@
                   class="nav-icon-btn p-2 rounded-lg transition">
             <i data-lucide="coins" class="w-4 h-4"></i>
           </button>
+          {% if not share_mode %}
+          <button onclick="switchTab('alerts')" data-tab="alerts" title="Price Alerts & Notifications"
+                  class="nav-icon-btn relative p-2 rounded-lg transition">
+            <i data-lucide="bell" class="w-4 h-4"></i>
+            <span id="alertBadge" class="hidden absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center">0</span>
+          </button>
+          {% endif %}
         </div>
       </div>
     </div>
@@ -335,6 +342,102 @@
       </div>
     </section>
 
+    <!-- ==================== SCREEN 4: PRICE ALERTS & NOTIFICATIONS ==================== -->
+    {% if not share_mode %}
+    <section id="tab-alerts" class="hidden space-y-4 sm:space-y-6 min-w-0">
+      <!-- Notification Permission & Telegram Setup -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm flex flex-col justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <i data-lucide="bell-ring" class="w-5 h-5 text-emerald-600"></i>
+              <h2 class="text-base sm:text-lg font-bold text-slate-900">Mobile &amp; Browser Notifications</h2>
+            </div>
+            <p class="text-xs text-slate-500 mt-1">Get instant alerts when any stock or Gold/Silver hits your target price while this app is open.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button onclick="requestBrowserNotifPermission()" id="notifPermBtn" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition">
+              Enable Notifications
+            </button>
+            <button onclick="checkAlertsNow(true)" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition">
+              Check Prices Now
+            </button>
+            <span id="notifStatusText" class="text-xs text-slate-500"></span>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm space-y-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <i data-lucide="send" class="w-4 h-4 text-sky-600"></i>
+              <h3 class="text-sm sm:text-base font-bold text-slate-900">Telegram Mobile Alerts (Even When Closed)</h3>
+            </div>
+            <p class="text-xs text-slate-500 mt-0.5">Optional: Enter your Telegram Bot Token &amp; Chat ID to receive alerts on your phone anytime.</p>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <input id="tgToken" type="password" placeholder="Telegram Bot Token" class="rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+            <input id="tgChatId" type="text" placeholder="Telegram Chat ID" class="rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] text-slate-400">Saved locally in your browser</span>
+            <button onclick="saveTelegramConfig()" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold transition">
+              Save Telegram
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Add Price Alert Form -->
+      <div class="bg-white rounded-2xl p-4 sm:p-6 border border-slate-200 shadow-sm">
+        <h3 class="text-base sm:text-lg font-bold text-slate-900 mb-3">Create Price Alert</h3>
+        <form onsubmit="submitAlert(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Asset Type</label>
+            <select id="aAssetType" onchange="onAlertTypeChange()" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
+              <option value="STOCK_NSE">Stock (NSE)</option>
+              <option value="STOCK_BSE">Stock (BSE)</option>
+              <option value="GOLD_24K">Gold 24K (10g)</option>
+              <option value="GOLD_22K">Gold 22K (10g)</option>
+              <option value="SILVER">Silver (1kg)</option>
+            </select>
+          </div>
+          <input type="hidden" id="aSymbol" value="" />
+          <div class="relative lg:col-span-2">
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Stock / Asset Name</label>
+            <input id="aName" required autocomplete="off" oninput="onAlertSearchInput()" placeholder="Type e.g. RELIANCE, VEDANTA, TCS..." class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+            <div id="alertSuggestions" class="hidden absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-xl shadow-xl z-50 max-h-52 overflow-y-auto divide-y divide-slate-100"></div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Condition &amp; Target (₹)</label>
+            <div class="flex gap-1.5">
+              <select id="aCondition" class="rounded-xl border border-slate-300 px-2 py-2 text-xs font-semibold bg-white">
+                <option value="ABOVE">Above ≥</option>
+                <option value="BELOW">Below ≤</option>
+              </select>
+              <input id="aTargetPrice" type="number" step="0.01" required placeholder="1350" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+            </div>
+          </div>
+          <div>
+            <button type="submit" class="w-full bg-slate-900 hover:bg-slate-800 text-white px-4 py-2.5 rounded-xl text-sm font-semibold transition">
+              + Add Alert
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Active & Triggered Alerts List -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-4 sm:p-5 border-b border-slate-200 flex items-center justify-between">
+          <div>
+            <h3 class="font-bold text-slate-900 text-base sm:text-lg">Your Price Alerts</h3>
+            <p class="text-xs text-slate-500">Auto-checks every 45 seconds while app is open</p>
+          </div>
+        </div>
+        <div id="alertsList" class="divide-y divide-slate-100"></div>
+      </div>
+    </section>
+    {% endif %}
+
   </main>
 
   <!-- ==================== MODALS ==================== -->
@@ -520,15 +623,15 @@
     }
 
     function switchTab(tab) {
-      ['portfolio', 'stocks', 'bullion'].forEach(t => {
+      ['portfolio', 'stocks', 'bullion', 'alerts'].forEach(t => {
         const el = document.getElementById('tab-' + t);
         if (el) el.classList.toggle('hidden', t !== tab);
       });
       document.querySelectorAll('.nav-icon-btn').forEach(btn => {
         const active = btn.dataset.tab === tab;
         btn.className = active
-          ? 'nav-icon-btn p-2 rounded-lg bg-emerald-600 text-white shadow transition'
-          : 'nav-icon-btn p-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-700 transition';
+          ? 'nav-icon-btn relative p-2 rounded-lg bg-emerald-600 text-white shadow transition'
+          : 'nav-icon-btn relative p-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-700 transition';
       });
     }
 
@@ -1427,16 +1530,272 @@
     async function refreshAll(force = false) {
       const icon = document.getElementById('refreshIcon');
       if (icon) icon.classList.add('animate-spin');
-      await Promise.all([loadPortfolio(force), loadBookmarks(force)]);
+      await Promise.all([loadPortfolio(force), loadBookmarks(force), loadAlerts()]);
       if (icon) icon.classList.remove('animate-spin');
       if (force) showToast('Latest rates refreshed!');
+    }
+
+    // ==================== ALERTS & NOTIFICATIONS ====================
+    function updateNotifStatusUI() {
+      const el = document.getElementById('notifStatusText');
+      const btn = document.getElementById('notifPermBtn');
+      if (!el || !btn) return;
+      if (!('Notification' in window)) {
+        el.textContent = 'Browser notifications not supported';
+        return;
+      }
+      if (Notification.permission === 'granted') {
+        el.textContent = '● Notifications Enabled';
+        el.className = 'text-xs font-semibold text-emerald-600';
+        btn.textContent = 'Enabled ✓';
+      } else if (Notification.permission === 'denied') {
+        el.textContent = 'Blocked in browser settings';
+        el.className = 'text-xs text-rose-600';
+      } else {
+        el.textContent = 'Click Enable to allow mobile/desktop alerts';
+      }
+    }
+
+    async function requestBrowserNotifPermission() {
+      if (!('Notification' in window)) {
+        showToast('Browser notifications not supported on this device.');
+        return;
+      }
+      const perm = await Notification.requestPermission();
+      updateNotifStatusUI();
+      if (perm === 'granted') {
+        new Notification('StockGrow Alerts Enabled', { body: 'You will be notified when your price targets are reached.' });
+      }
+    }
+
+    function loadTelegramConfig() {
+      const t = document.getElementById('tgToken');
+      const c = document.getElementById('tgChatId');
+      if (t) t.value = localStorage.getItem('sg_tg_token') || '';
+      if (c) c.value = localStorage.getItem('sg_tg_chat') || '';
+    }
+
+    function saveTelegramConfig() {
+      const t = document.getElementById('tgToken')?.value.trim() || '';
+      const c = document.getElementById('tgChatId')?.value.trim() || '';
+      localStorage.setItem('sg_tg_token', t);
+      localStorage.setItem('sg_tg_chat', c);
+      showToast('Telegram settings saved!');
+    }
+
+    function onAlertTypeChange() {
+      const t = document.getElementById('aAssetType').value;
+      const sug = document.getElementById('alertSuggestions');
+      if (sug) sug.classList.add('hidden');
+      if (t === 'GOLD_24K') {
+        document.getElementById('aSymbol').value = 'GOLD-24K';
+        document.getElementById('aName').value = 'Gold 24K (10g)';
+        const cur = portfolioData?.bullion?.mcx_gold_24k_10g;
+        if (cur) document.getElementById('aTargetPrice').value = cur;
+      } else if (t === 'GOLD_22K') {
+        document.getElementById('aSymbol').value = 'GOLD-22K';
+        document.getElementById('aName').value = 'Gold 22K (10g)';
+        const cur = portfolioData?.bullion?.mcx_gold_22k_10g;
+        if (cur) document.getElementById('aTargetPrice').value = cur;
+      } else if (t === 'SILVER') {
+        document.getElementById('aSymbol').value = 'SILVER-1KG';
+        document.getElementById('aName').value = 'Silver (1kg)';
+        const cur = portfolioData?.bullion?.mcx_silver_1kg;
+        if (cur) document.getElementById('aTargetPrice').value = cur;
+      } else {
+        document.getElementById('aSymbol').value = '';
+        document.getElementById('aName').value = '';
+      }
+    }
+
+    let _alertSearchTimer = null;
+    function onAlertSearchInput() {
+      const t = document.getElementById('aAssetType').value;
+      const box = document.getElementById('alertSuggestions');
+      if (t !== 'STOCK_NSE' && t !== 'STOCK_BSE') {
+        box.classList.add('hidden');
+        return;
+      }
+      const q = document.getElementById('aName').value.trim();
+      document.getElementById('aSymbol').value = '';
+      if (q.length < 2) {
+        box.classList.add('hidden');
+        return;
+      }
+      clearTimeout(_alertSearchTimer);
+      _alertSearchTimer = setTimeout(async () => {
+        const ex = t === 'STOCK_BSE' ? 'BSE' : 'NSE';
+        const res = await fetch(`/api/stocks/search?q=${encodeURIComponent(q)}&exchange=${ex}`);
+        const data = await res.json();
+        const results = data.results || [];
+        if (results.length === 0) {
+          box.classList.add('hidden');
+          return;
+        }
+        box.innerHTML = results.map(item => `
+          <button type="button" onclick="selectAlertSuggestion('${item.symbol}', '${item.name.replace(/'/g, "\\'")}', '${item.exchange}')"
+                  class="w-full text-left px-3 py-2 hover:bg-slate-50 flex items-center justify-between gap-2 text-xs">
+            <div class="min-w-0">
+              <div class="font-semibold text-slate-900 truncate">${item.name}</div>
+              <div class="text-slate-500">${item.symbol}</div>
+            </div>
+            <span class="px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${item.exchange === 'BSE' ? 'bg-amber-100 text-amber-800' : 'bg-blue-100 text-blue-800'}">${item.exchange}</span>
+          </button>
+        `).join('');
+        box.classList.remove('hidden');
+      }, 200);
+    }
+
+    async function selectAlertSuggestion(symbol, name, exchange) {
+      document.getElementById('aSymbol').value = symbol;
+      document.getElementById('aName').value = name;
+      document.getElementById('alertSuggestions').classList.add('hidden');
+      try {
+        const res = await fetch(`/api/stocks/quote/${encodeURIComponent(symbol)}`);
+        const data = await res.json();
+        if (data.quote && data.quote.price > 0) {
+          document.getElementById('aTargetPrice').value = data.quote.price;
+        }
+      } catch (_) {}
+    }
+
+    async function submitAlert(e) {
+      e.preventDefault();
+      const rawType = document.getElementById('aAssetType').value;
+      const isStock = rawType === 'STOCK_NSE' || rawType === 'STOCK_BSE';
+      const name = document.getElementById('aName').value.trim();
+      let symbol = document.getElementById('aSymbol').value.trim().toUpperCase();
+      if (!symbol) {
+        const suffix = rawType === 'STOCK_BSE' ? '.BO' : '.NS';
+        symbol = isStock ? (name.split(' ')[0].toUpperCase() + suffix) : rawType.replace('_', '-');
+      }
+      await fetch('/api/alerts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          client_id: currentClientId,
+          symbol,
+          asset_name: name,
+          asset_type: isStock ? 'STOCK' : rawType,
+          condition: document.getElementById('aCondition').value,
+          target_price: Number(document.getElementById('aTargetPrice').value),
+        })
+      });
+      document.getElementById('aSymbol').value = '';
+      document.getElementById('aName').value = '';
+      document.getElementById('aTargetPrice').value = '';
+      showToast('Price alert added!');
+      loadAlerts();
+    }
+
+    async function loadAlerts() {
+      if (SHARE_MODE) return;
+      const res = await fetch(`/api/alerts?client_id=${currentClientId}`);
+      const data = await res.json();
+      const alerts = data.alerts || [];
+
+      const badge = document.getElementById('alertBadge');
+      if (badge) {
+        if (alerts.length > 0) {
+          badge.textContent = alerts.length;
+          badge.classList.remove('hidden');
+        } else {
+          badge.classList.add('hidden');
+        }
+      }
+
+      const list = document.getElementById('alertsList');
+      if (!list) return;
+      if (alerts.length === 0) {
+        list.innerHTML = `<div class="p-8 text-center text-sm text-slate-400">No price alerts set yet. Add a stock or Gold/Silver target above.</div>`;
+        return;
+      }
+
+      list.innerHTML = alerts.map(a => {
+        const trig = Boolean(a.is_triggered);
+        const condText = a.condition === 'ABOVE' ? 'Above ≥' : 'Below ≤';
+        const statusBadge = trig
+          ? `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[11px] font-bold">Triggered!</span>`
+          : `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[11px] font-semibold">Watching</span>`;
+        return `
+          <div class="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="font-bold text-slate-900 text-sm">${a.symbol}</span>
+                ${statusBadge}
+              </div>
+              <div class="text-xs text-slate-500 truncate">${a.asset_name}</div>
+              ${trig && a.triggered_at ? `<div class="text-[11px] text-emerald-600 mt-0.5">Hit on ${a.triggered_at}</div>` : ''}
+            </div>
+            <div class="flex items-center justify-between sm:justify-end gap-4 tabular-nums">
+              <div class="text-xs">
+                <div class="text-slate-400">Target (${condText})</div>
+                <div class="font-bold text-slate-900 text-sm">${fmtINR(a.target_price)}</div>
+              </div>
+              <div class="text-xs text-right">
+                <div class="text-slate-400">Current</div>
+                <div class="font-semibold text-slate-700 text-sm">${fmtINR(a.current_price)}</div>
+              </div>
+              <div class="flex items-center gap-2">
+                ${trig ? `<button onclick="resetAlert(${a.id})" title="Re-arm Alert" class="text-xs font-semibold text-indigo-600 hover:underline">Reset</button>` : ''}
+                <button onclick="deleteAlert(${a.id})" title="Remove Alert" class="text-slate-400 hover:text-rose-600 p-1">
+                  <i data-lucide="trash-2" class="w-4 h-4"></i>
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+      lucide.createIcons();
+    }
+
+    async function deleteAlert(id) {
+      await fetch(`/api/alerts/${id}`, { method: 'DELETE' });
+      showToast('Alert removed');
+      loadAlerts();
+    }
+
+    async function resetAlert(id) {
+      await fetch(`/api/alerts/${id}/reset`, { method: 'POST' });
+      showToast('Alert re-armed');
+      loadAlerts();
+    }
+
+    async function checkAlertsNow(manual = false) {
+      if (SHARE_MODE) return;
+      const res = await fetch('/api/alerts/check', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          client_id: currentClientId,
+          telegram_token: localStorage.getItem('sg_tg_token') || null,
+          telegram_chat_id: localStorage.getItem('sg_tg_chat') || null,
+        })
+      });
+      const data = await res.json();
+      const triggered = data.triggered || [];
+      if (triggered.length > 0) {
+        triggered.forEach(a => {
+          const msg = `${a.asset_name} (${a.symbol}) hit ${fmtINR(a.current_price)}!`;
+          showToast('🔔 ' + msg);
+          if ('Notification' in window && Notification.permission === 'granted') {
+            new Notification('StockGrow Price Alert', { body: msg });
+          }
+        });
+        loadAlerts();
+      } else if (manual) {
+        showToast('Checked live prices — no targets hit yet.');
+      }
     }
 
     (async function init() {
       lucide.createIcons();
       switchTab('portfolio');
+      updateNotifStatusUI();
+      loadTelegramConfig();
       await loadClients();
       await refreshAll(false);
+      setInterval(() => checkAlertsNow(false), 45000);
     })();
   </script>
 </body>

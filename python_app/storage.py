@@ -77,6 +77,18 @@ class StorageAdapter:
                 silver_1kg REAL NOT NULL,
                 making_charge_note TEXT
             );
+            CREATE TABLE IF NOT EXISTS price_alerts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                client_id INTEGER NOT NULL DEFAULT 1,
+                symbol TEXT NOT NULL,
+                asset_name TEXT NOT NULL,
+                asset_type TEXT NOT NULL DEFAULT 'STOCK',
+                condition TEXT NOT NULL DEFAULT 'ABOVE',
+                target_price REAL NOT NULL,
+                is_triggered INTEGER NOT NULL DEFAULT 0,
+                triggered_at TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
             """
         )
 
@@ -301,5 +313,57 @@ class StorageAdapter:
                     float(payload["silver_1kg"]),
                     payload.get("making_charge_note"),
                 ),
+            )
+            conn.commit()
+
+    # --- Price Alerts ---
+    def list_alerts(self, client_id: int = 1) -> list[dict[str, Any]]:
+        with sqlite3.connect(SQLITE_PATH) as conn:
+            conn.row_factory = sqlite3.Row
+            rows = conn.execute(
+                "SELECT * FROM price_alerts WHERE client_id = ? ORDER BY is_triggered ASC, id DESC",
+                (client_id,),
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+    def add_alert(self, payload: dict[str, Any]) -> dict[str, Any]:
+        with sqlite3.connect(SQLITE_PATH) as conn:
+            conn.row_factory = sqlite3.Row
+            cur = conn.execute(
+                """
+                INSERT INTO price_alerts (client_id, symbol, asset_name, asset_type, condition, target_price)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    int(payload.get("client_id", 1)),
+                    str(payload["symbol"]).upper(),
+                    payload.get("asset_name") or payload["symbol"],
+                    str(payload.get("asset_type", "STOCK")).upper(),
+                    str(payload.get("condition", "ABOVE")).upper(),
+                    float(payload["target_price"]),
+                ),
+            )
+            conn.commit()
+            row = conn.execute("SELECT * FROM price_alerts WHERE id = ?", (cur.lastrowid,)).fetchone()
+            return dict(row)
+
+    def delete_alert(self, alert_id: int) -> None:
+        with sqlite3.connect(SQLITE_PATH) as conn:
+            conn.execute("DELETE FROM price_alerts WHERE id = ?", (alert_id,))
+            conn.commit()
+
+    def mark_alert_triggered(self, alert_id: int, triggered_at: str) -> None:
+        with sqlite3.connect(SQLITE_PATH) as conn:
+            conn.execute(
+                "UPDATE price_alerts SET is_triggered = 1, triggered_at = ? WHERE id = ?",
+                (triggered_at, alert_id),
+            )
+            conn.commit()
+
+    def reset_alert(self, alert_id: int) -> None:
+        with sqlite3.connect(SQLITE_PATH) as conn:
+            conn.execute(
+                "UPDATE price_alerts SET is_triggered = 0, triggered_at = NULL WHERE id = ?",
+                (alert_id,),
             )
             conn.commit()
