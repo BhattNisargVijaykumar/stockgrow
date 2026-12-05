@@ -89,6 +89,18 @@ class StorageAdapter:
                 triggered_at TEXT,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             );
+            CREATE TABLE IF NOT EXISTS notification_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                client_id INTEGER NOT NULL DEFAULT 1,
+                symbol TEXT NOT NULL,
+                asset_name TEXT NOT NULL,
+                condition TEXT NOT NULL,
+                target_price REAL NOT NULL,
+                triggered_price REAL NOT NULL,
+                channel TEXT NOT NULL DEFAULT 'Browser',
+                message TEXT NOT NULL,
+                sent_at TEXT NOT NULL
+            );
             """
         )
 
@@ -365,5 +377,37 @@ class StorageAdapter:
             conn.execute(
                 "UPDATE price_alerts SET is_triggered = 0, triggered_at = NULL WHERE id = ?",
                 (alert_id,),
+            )
+            conn.commit()
+
+    # --- Sent Notification Logs ---
+    def list_notification_logs(self, client_id: int = 1, limit: int = 5) -> list[dict[str, Any]]:
+        with sqlite3.connect(SQLITE_PATH) as conn:
+            conn.row_factory = sqlite3.Row
+            rows = conn.execute(
+                "SELECT * FROM notification_logs WHERE client_id = ? ORDER BY id DESC LIMIT ?",
+                (client_id, limit),
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+    def add_notification_log(self, payload: dict[str, Any]) -> None:
+        with sqlite3.connect(SQLITE_PATH) as conn:
+            conn.execute(
+                """
+                INSERT INTO notification_logs
+                (client_id, symbol, asset_name, condition, target_price, triggered_price, channel, message, sent_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    int(payload.get("client_id", 1)),
+                    str(payload["symbol"]).upper(),
+                    payload["asset_name"],
+                    payload["condition"],
+                    float(payload["target_price"]),
+                    float(payload["triggered_price"]),
+                    payload.get("channel", "Browser"),
+                    payload["message"],
+                    payload["sent_at"],
+                ),
             )
             conn.commit()

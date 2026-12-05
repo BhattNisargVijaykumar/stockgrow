@@ -356,20 +356,42 @@ def api_check_alerts(payload: AlertCheckRequest | None = None, client_id: int = 
             item = {**a, "current_price": round(cur_price, 2), "triggered_at": now_str, "is_triggered": 1}
             triggered.append(item)
 
+            dir_text = "reached/above" if cond == "ABOVE" else "dropped to/below"
+            short_msg = f"{dir_text} ₹{target:,.2f} (Live: ₹{cur_price:,.2f})"
+            channel = "Browser"
+
             if tg_token and tg_chat:
-                dir_text = "reached/above" if cond == "ABOVE" else "dropped to/below"
                 msg = (
                     f"🔔 StockGrow Price Alert!\n"
                     f"{a['asset_name']} ({a['symbol']}) {dir_text} ₹{target:,.2f}\n"
                     f"Current Rate: ₹{cur_price:,.2f}"
                 )
                 try:
-                    requests.post(
+                    resp = requests.post(
                         f"https://api.telegram.org/bot{tg_token}/sendMessage",
                         json={"chat_id": tg_chat, "text": msg},
                         timeout=3,
                     )
+                    if resp.status_code == 200:
+                        channel = "Browser + Telegram"
                 except Exception:
                     pass
 
+            storage.add_notification_log({
+                "client_id": cid,
+                "symbol": a["symbol"],
+                "asset_name": a["asset_name"],
+                "condition": cond,
+                "target_price": target,
+                "triggered_price": round(cur_price, 2),
+                "channel": channel,
+                "message": short_msg,
+                "sent_at": now_str,
+            })
+
     return {"ok": True, "triggered": triggered}
+
+
+@app.get("/api/notifications")
+def api_list_notifications(client_id: int = 1, limit: int = 5):
+    return {"ok": True, "notifications": storage.list_notification_logs(client_id, limit=limit)}

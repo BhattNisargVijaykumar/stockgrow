@@ -435,6 +435,18 @@
         </div>
         <div id="alertsList" class="divide-y divide-slate-100"></div>
       </div>
+
+      <!-- Sent Notifications History (Limit 5) -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-4 sm:p-5 border-b border-slate-200 flex items-center justify-between">
+          <div>
+            <h3 class="font-bold text-slate-900 text-base sm:text-lg">Sent Notifications</h3>
+            <p class="text-xs text-slate-500">Latest 5 triggered alerts sent for your account</p>
+          </div>
+          <span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-xs font-semibold">Limit 5</span>
+        </div>
+        <div id="sentNotificationsList" class="divide-y divide-slate-100"></div>
+      </div>
     </section>
     {% endif %}
 
@@ -913,6 +925,34 @@
         `;
       }).join('');
       lucide.createIcons();
+      loadSentNotifications();
+    }
+
+    async function loadSentNotifications() {
+      if (SHARE_MODE) return;
+      const res = await fetch(`/api/notifications?client_id=${currentClientId}&limit=5`);
+      const data = await res.json();
+      const items = data.notifications || [];
+      const box = document.getElementById('sentNotificationsList');
+      if (!box) return;
+
+      if (items.length === 0) {
+        box.innerHTML = `<div class="p-8 text-center text-sm text-slate-400">No notifications sent yet. When a price alert hits, the last 5 will appear here.</div>`;
+        return;
+      }
+
+      box.innerHTML = items.map(n => `
+        <div class="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="font-bold text-slate-900 text-sm">${n.symbol}</span>
+              <span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-700 text-[10px] font-semibold">${n.channel}</span>
+            </div>
+            <div class="text-xs text-slate-600 mt-0.5">${n.asset_name} — ${n.message}</div>
+          </div>
+          <div class="text-[11px] text-slate-400 shrink-0 tabular-nums">${n.sent_at}</div>
+        </div>
+      `).join('');
     }
 
     function showStockHover(event, symbol, name) {
@@ -1094,6 +1134,34 @@
         `;
       }).join('');
       lucide.createIcons();
+      loadSentNotifications();
+    }
+
+    async function loadSentNotifications() {
+      if (SHARE_MODE) return;
+      const res = await fetch(`/api/notifications?client_id=${currentClientId}&limit=5`);
+      const data = await res.json();
+      const items = data.notifications || [];
+      const box = document.getElementById('sentNotificationsList');
+      if (!box) return;
+
+      if (items.length === 0) {
+        box.innerHTML = `<div class="p-8 text-center text-sm text-slate-400">No notifications sent yet. When a price alert hits, the last 5 will appear here.</div>`;
+        return;
+      }
+
+      box.innerHTML = items.map(n => `
+        <div class="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="font-bold text-slate-900 text-sm">${n.symbol}</span>
+              <span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-700 text-[10px] font-semibold">${n.channel}</span>
+            </div>
+            <div class="text-xs text-slate-600 mt-0.5">${n.asset_name} — ${n.message}</div>
+          </div>
+          <div class="text-[11px] text-slate-400 shrink-0 tabular-nums">${n.sent_at}</div>
+        </div>
+      `).join('');
     }
 
     function showStockHover(event, symbol, name) {
@@ -1747,6 +1815,34 @@
         `;
       }).join('');
       lucide.createIcons();
+      loadSentNotifications();
+    }
+
+    async function loadSentNotifications() {
+      if (SHARE_MODE) return;
+      const res = await fetch(`/api/notifications?client_id=${currentClientId}&limit=5`);
+      const data = await res.json();
+      const items = data.notifications || [];
+      const box = document.getElementById('sentNotificationsList');
+      if (!box) return;
+
+      if (items.length === 0) {
+        box.innerHTML = `<div class="p-8 text-center text-sm text-slate-400">No notifications sent yet. When a price alert hits, the last 5 will appear here.</div>`;
+        return;
+      }
+
+      box.innerHTML = items.map(n => `
+        <div class="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="font-bold text-slate-900 text-sm">${n.symbol}</span>
+              <span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-700 text-[10px] font-semibold">${n.channel}</span>
+            </div>
+            <div class="text-xs text-slate-600 mt-0.5">${n.asset_name} — ${n.message}</div>
+          </div>
+          <div class="text-[11px] text-slate-400 shrink-0 tabular-nums">${n.sent_at}</div>
+        </div>
+      `).join('');
     }
 
     async function deleteAlert(id) {
