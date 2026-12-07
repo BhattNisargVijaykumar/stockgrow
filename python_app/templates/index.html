@@ -595,7 +595,9 @@
 
   <script>
     const SHARE_MODE = {{ 'true' if share_mode else 'false' }};
-    let currentClientId = {{ shared_client_id if share_mode else 1 }};
+    let currentClientId = SHARE_MODE
+      ? {{ shared_client_id if share_mode else 1 }}
+      : Number(localStorage.getItem('sg_client_id') || 1);
     let clientsList = [];
     let portfolioData = { holdings: [], summary: {}, bullion: {} };
     let bookmarksList = [];
@@ -653,6 +655,11 @@
       clientsList = data.clients || [];
       updateBackendBadge(data.backend);
 
+      if (!SHARE_MODE && clientsList.length > 0 && !clientsList.some(c => Number(c.id) === Number(currentClientId))) {
+        currentClientId = Number(clientsList[0].id);
+        localStorage.setItem('sg_client_id', String(currentClientId));
+      }
+
       const sel = document.getElementById('clientSelect');
       if (sel) {
         sel.innerHTML = clientsList.map(c => `<option value="${c.id}" ${c.id == currentClientId ? 'selected' : ''}>${c.name}</option>`).join('');
@@ -671,6 +678,9 @@
 
     function onClientChange() {
       currentClientId = Number(document.getElementById('clientSelect').value);
+      if (!SHARE_MODE) {
+        localStorage.setItem('sg_client_id', String(currentClientId));
+      }
       refreshAll(false);
     }
 
@@ -1063,11 +1073,65 @@
       renderBookmarksGrid();
     }
 
+    function getSavedBookmarks(clientId) {
+      try {
+        const raw = localStorage.getItem(`sg_bookmarks_${clientId}`);
+        const parsed = JSON.parse(raw || '[]');
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (_) {
+        return [];
+      }
+    }
+
+    function saveBookmarksLocal(clientId, list) {
+      try {
+        const compact = (list || []).map(b => ({
+          symbol: String(b.symbol || '').toUpperCase(),
+          name: b.name || b.symbol,
+          asset_type: b.asset_type || 'STOCK',
+          exchange: b.exchange || 'NSE',
+        }));
+        localStorage.setItem(`sg_bookmarks_${clientId}`, JSON.stringify(compact));
+      } catch (_) {}
+    }
+
     async function loadBookmarks(refresh = false) {
       if (SHARE_MODE) return;
-      const res = await fetch(`/api/bookmarks?client_id=${currentClientId}&refresh=${refresh}`);
-      const data = await res.json();
-      bookmarksList = data.bookmarks || [];
+      try {
+        const res = await fetch(`/api/bookmarks?client_id=${currentClientId}&refresh=${refresh}`, { cache: 'no-store' });
+        if (!res.ok) throw new Error('Failed to load bookmarks');
+        const data = await res.json();
+        const serverBookmarks = data.bookmarks || [];
+
+        if (serverBookmarks.length > 0) {
+          bookmarksList = serverBookmarks;
+          saveBookmarksLocal(currentClientId, bookmarksList);
+        } else {
+          const localSaved = getSavedBookmarks(currentClientId);
+          if (localSaved.length > 0) {
+            await Promise.all(localSaved.map(b =>
+              fetch('/api/bookmarks', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  client_id: currentClientId,
+                  symbol: b.symbol,
+                  name: b.name,
+                  asset_type: b.asset_type || 'STOCK',
+                  exchange: b.exchange || 'NSE',
+                })
+              }).catch(() => {})
+            ));
+            const res2 = await fetch(`/api/bookmarks?client_id=${currentClientId}&refresh=${refresh}`, { cache: 'no-store' });
+            const data2 = res2.ok ? await res2.json() : {};
+            bookmarksList = (data2.bookmarks && data2.bookmarks.length > 0) ? data2.bookmarks : localSaved;
+          } else {
+            bookmarksList = [];
+          }
+        }
+      } catch (_) {
+        bookmarksList = getSavedBookmarks(currentClientId);
+      }
 
       const nseCount = bookmarksList.filter(b => (b.exchange || '').toUpperCase() === 'NSE' || b.symbol.endsWith('.NS')).length;
       const bseCount = bookmarksList.filter(b => (b.exchange || '').toUpperCase() === 'BSE' || b.symbol.endsWith('.BO')).length;
@@ -1474,19 +1538,42 @@
     }
 
     async function addBookmark(symbol, name, exchange) {
-      await fetch('/api/bookmarks', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ client_id: currentClientId, symbol, name, exchange })
-      });
-      showToast(`${symbol} bookmarked & pinned first!`);
-      loadBookmarks(false);
+      try {
+        const res = await fetch('/api/bookmarks', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ client_id: currentClientId, symbol, name, exchange })
+        });
+        if (!res.ok) {
+          showToast('Failed to save bookmark');
+          return;
+        }
+        const upperSym = String(symbol || '').toUpperCase();
+        const existing = getSavedBookmarks(currentClientId).filter(b => b.symbol.toUpperCase() !== upperSym);
+        existing.push({ symbol: upperSym, name, asset_type: 'STOCK', exchange: exchange || 'NSE' });
+        saveBookmarksLocal(currentClientId, existing);
+        showToast(`${symbol} bookmarked & pinned first!`);
+        await loadBookmarks(false);
+      } catch (_) {
+        showToast('Failed to save bookmark');
+      }
     }
 
     async function removeBookmark(symbol) {
-      await fetch(`/api/bookmarks/${encodeURIComponent(symbol)}?client_id=${currentClientId}`, { method: 'DELETE' });
-      showToast(`${symbol} removed from bookmarks`);
-      loadBookmarks(false);
+      try {
+        const res = await fetch(`/api/bookmarks/${encodeURIComponent(symbol)}?client_id=${currentClientId}`, { method: 'DELETE' });
+        if (!res.ok) {
+          showToast('Failed to remove bookmark');
+          return;
+        }
+        const upperSym = String(symbol || '').toUpperCase();
+        const remaining = getSavedBookmarks(currentClientId).filter(b => b.symbol.toUpperCase() !== upperSym);
+        saveBookmarksLocal(currentClientId, remaining);
+        showToast(`${symbol} removed from bookmarks`);
+        await loadBookmarks(false);
+      } catch (_) {
+        showToast('Failed to remove bookmark');
+      }
     }
 
     function editHolding(id) {

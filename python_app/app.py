@@ -14,7 +14,7 @@ from typing import Any
 
 import requests
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 
@@ -220,15 +220,30 @@ def api_create_client(payload: ClientCreate):
     return {"ok": True, "client": client}
 
 
+def _safe_stock_quote(symbol: str, force_refresh: bool = False) -> dict[str, Any]:
+    """Fetch a stock quote without letting an upstream error fail the entire list."""
+    try:
+        return get_stock_quote(symbol, force_refresh=force_refresh)
+    except Exception:
+        return {
+            "symbol": symbol,
+            "name": symbol,
+            "price": 0.0,
+            "change": 0.0,
+            "change_pct": 0.0,
+            "is_live": False,
+        }
+
+
 @app.get("/api/bookmarks")
 def api_get_bookmarks(client_id: int = 1, refresh: bool = False):
     bookmarks = storage.list_bookmarks(client_id)
     if not bookmarks:
-        return {"ok": True, "bookmarks": []}
+        return JSONResponse({"ok": True, "bookmarks": []}, headers={"Cache-Control": "no-store"})
     with ThreadPoolExecutor(max_workers=min(8, len(bookmarks))) as pool:
-        quotes = list(pool.map(lambda b: get_stock_quote(b["symbol"], force_refresh=refresh), bookmarks))
+        quotes = list(pool.map(lambda b: _safe_stock_quote(b["symbol"], force_refresh=refresh), bookmarks))
     enriched = [{**b, "quote": q} for b, q in zip(bookmarks, quotes)]
-    return {"ok": True, "bookmarks": enriched}
+    return JSONResponse({"ok": True, "bookmarks": enriched}, headers={"Cache-Control": "no-store"})
 
 
 @app.post("/api/bookmarks")

@@ -178,8 +178,8 @@ class StorageAdapter:
     # --- Bookmarks ---
     def list_bookmarks(self, client_id: int = 1) -> list[dict[str, Any]]:
         res = self._php_request("GET", "bookmarks.php", params={"client_id": client_id})
-        if res is not None:
-            return res.get("bookmarks", [])
+        if res is not None and res.get("bookmarks"):
+            return res["bookmarks"]
         with sqlite3.connect(SQLITE_PATH) as conn:
             conn.row_factory = sqlite3.Row
             rows = conn.execute(
@@ -189,13 +189,7 @@ class StorageAdapter:
             return [dict(r) for r in rows]
 
     def add_bookmark(self, client_id: int, symbol: str, name: str, asset_type: str = "STOCK", exchange: str = "NSE") -> None:
-        res = self._php_request(
-            "POST",
-            "bookmarks.php",
-            json={"client_id": client_id, "symbol": symbol, "name": name, "asset_type": asset_type, "exchange": exchange},
-        )
-        if res is not None:
-            return
+        sym = symbol.strip().upper()
         with sqlite3.connect(SQLITE_PATH) as conn:
             conn.execute(
                 """
@@ -203,17 +197,21 @@ class StorageAdapter:
                 VALUES (?, ?, ?, ?, ?, 0)
                 ON CONFLICT(client_id, symbol) DO UPDATE SET name = excluded.name, exchange = excluded.exchange
                 """,
-                (client_id, symbol.upper(), name, asset_type, exchange),
+                (client_id, sym, name, asset_type, exchange),
             )
             conn.commit()
+        self._php_request(
+            "POST",
+            "bookmarks.php",
+            json={"client_id": client_id, "symbol": sym, "name": name, "asset_type": asset_type, "exchange": exchange},
+        )
 
     def remove_bookmark(self, client_id: int, symbol: str) -> None:
-        res = self._php_request("DELETE", "bookmarks.php", params={"client_id": client_id, "symbol": symbol})
-        if res is not None:
-            return
+        sym = symbol.strip().upper()
         with sqlite3.connect(SQLITE_PATH) as conn:
-            conn.execute("DELETE FROM bookmarks WHERE client_id = ? AND symbol = ?", (client_id, symbol.upper()))
+            conn.execute("DELETE FROM bookmarks WHERE client_id = ? AND symbol = ?", (client_id, sym))
             conn.commit()
+        self._php_request("DELETE", "bookmarks.php", params={"client_id": client_id, "symbol": sym})
 
     # --- Portfolio Holdings ---
     def list_holdings(self, client_id: int = 1) -> list[dict[str, Any]]:
